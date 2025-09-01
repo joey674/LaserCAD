@@ -2,7 +2,7 @@
 #include "logger.h"
 #include "uimanager.h"
 #include "treemodel.h"
-#include "manager.h"
+#include "itemmanager.h"
 #include <QScrollBar>
 
 SceneController SceneController::ins;
@@ -17,10 +17,10 @@ std::pair < double, double > SceneController::getSceneScale() {
 
 void SceneController::setCurrentLayer(UUID layerUuid) {
     // 设置所有物体不可选中;
-    TreeModel *model = qobject_cast < TreeModel * > (UiManager::getIns().UI()->treeView->model());
-    auto uuids = Manager::getIns().getChildItems("0-0-0-0");
+    TreeModel *model = qobject_cast < TreeModel * > (UiManager::getIns().treeView->model());
+    auto uuids = ItemManager::getIns().getChildItems("0-0-0-0");
     for (const auto &uuid : uuids) {
-        Manager::getIns().setItemSelectable(uuid, false);
+        ItemManager::getIns().setItemSelectable(uuid, false);
     }
     // 设置当前图层
     this->m_currentLayer = layerUuid;
@@ -29,7 +29,7 @@ void SceneController::setCurrentLayer(UUID layerUuid) {
     auto inLayerItems = model->getAllChildNodes(layerNodeIndex);
     for (const auto &item : inLayerItems) {
         auto uuid = item->property(TreeNodePropertyIndex::UUID).toString();
-        Manager::getIns().setItemSelectable(uuid, true);
+        ItemManager::getIns().setItemSelectable(uuid, true);
     }
 }
 
@@ -48,14 +48,14 @@ int SceneController::layerCount() {
 
 void SceneController::addLayer() {
     // 添加到treemodel里/manager里
-    TreeModel *model = qobject_cast < TreeModel * > (UiManager::getIns().UI()->treeView->model());
+    TreeModel *model = qobject_cast < TreeModel * > (UiManager::getIns().treeView->model());
     if (!model->insertRow(this->layerCount(), QModelIndex())) {
-        FATAL_MSG("fail insert layer");
+        WARN_MSG("fail insert layer");
     }
     const QModelIndex layerNodeIndex = model->index(this->layerCount(), 0, QModelIndex());
     QString name = "Layer" + QString::number(this->m_layerCreatedCount + 1);
     QString type = "Layer";
-    auto uuid = Manager::getIns().addItem( name, type, layerNodeIndex);
+    auto uuid = ItemManager::getIns().addItem( name, type, layerNodeIndex);
     // 添加到sceneController里
     this->m_layerList.push_back(uuid);
     // 统计总共创建过几个layer
@@ -64,7 +64,7 @@ void SceneController::addLayer() {
     this->setCurrentLayer(uuid);
     // 设置图层颜色
     QColor selectedColor = kLayerColors[this->m_newLayerExamplarColor];
-    Manager::getIns().itemMapFind(uuid)->setColor(selectedColor);
+    ItemManager::getIns().itemMapFind(uuid)->setColor(selectedColor);
     this->m_newLayerExamplarColor = (this->m_newLayerExamplarColor + 1) % kLayerColors.size();
 }
 
@@ -74,9 +74,9 @@ void SceneController::deleteCurrentLayer() {
         return;
     }
     // 删除treemodel里/manager里
-    TreeModel *model = qobject_cast < TreeModel * > (UiManager::getIns().UI()->treeView->model());
+    TreeModel *model = qobject_cast < TreeModel * > (UiManager::getIns().treeView->model());
     auto layerIndex = model->getIndex(this->m_currentLayer);
-    Manager::getIns().deleteItem(this->getCurrentLayer());
+    ItemManager::getIns().deleteItem(this->getCurrentLayer());
     // 删除sceneController里
     auto it = std::find(this->m_layerList.begin(), this->m_layerList.end(), this->m_currentLayer);
     if (it != this->m_layerList.end()) {
@@ -87,14 +87,18 @@ void SceneController::deleteCurrentLayer() {
 
 QColor SceneController::getCurrentLayerColor() const {
     auto uuid = this->m_currentLayer;
-    auto color = Manager::getIns().itemMapFind(uuid)->getColor();
+    auto color = ItemManager::getIns().itemMapFind(uuid)->getColor();
     return color;
 }
 
 void SceneController::dragScene(QPointF pointCoordView, MouseEvent event) {
+    // 由于把画布坐标调右上为正, 这个点的y值是反的;
+    pointCoordView.setX (pointCoordView.x ());
+    pointCoordView.setY (-pointCoordView.y ());
+    //
     if (event == MouseEvent::LeftPress) {
-        // 设置鼠标光标
-        UiManager::getIns().UI()->graphicsView->viewport()->setCursor(Qt::ClosedHandCursor);
+        UiManager::getIns().graphicsView->viewport()->setCursor(
+            Qt::ClosedHandCursor); // 设置鼠标光标
         this->m_dragScenePoint = pointCoordView;
     } else if (event == MouseEvent::MouseMove) {
         QPointF oldP  = this->m_dragScenePoint;
@@ -103,12 +107,32 @@ void SceneController::dragScene(QPointF pointCoordView, MouseEvent event) {
         // DEBUG_VAR(translation);
         translation.setX(translation.x() / SceneController::getIns().getSceneScale().first);
         translation.setY(translation.y() / SceneController::getIns().getSceneScale().second);
-        UiManager::getIns().UI()->graphicsView->translate(translation.x(), translation.y());
+        //
+        UiManager::getIns().graphicsView->setTransformationAnchor(
+            QGraphicsView::NoAnchor); // 设置transform前要设置NoAnchor
+        UiManager::getIns().graphicsView->translate(translation.x(), translation.y());
+        UiManager::getIns().graphicsView->setTransformationAnchor(
+            QGraphicsView::AnchorUnderMouse); // 设置transform后要恢复之前的
         this->m_dragScenePoint = pointCoordView;
     } else if (event == MouseEvent::LeftRelease) {
         // 设置鼠标光标
-        UiManager::getIns().UI()->graphicsView->viewport()->setCursor(Qt::OpenHandCursor);
+        UiManager::getIns().graphicsView->viewport()->setCursor(Qt::OpenHandCursor);
     }
+}
+
+void SceneController::setSceneToCenter()
+{
+    // DEBUG_MSG("setSceneToCenter");
+    // QTimer::singleShot(12, []() { SceneController::getIns().setSceneScale(1.2, 1.2); });
+    // QTimer::singleShot(14, []() { SceneController::getIns().setSceneScale(1.2, 1.2); });
+    // QTimer::singleShot(16, []() { SceneController::getIns().setSceneScale(0.8, 0.8); });
+    // QTimer::singleShot(18, []() { SceneController::getIns().setSceneScale(0.8, 0.8); });
+    // QTimer::singleShot(20, []() { SceneController::getIns().setSceneScale(1.2, 1.2); });
+    // QTimer::singleShot(22, []() { SceneController::getIns().setSceneScale(1.2, 1.2); });
+    // QTimer::singleShot(24, []() { SceneController::getIns().setSceneScale(1.2, 1.2); });
+    // QTimer::singleShot(26, []() { SceneController::getIns().setSceneScale(1.2, 1.2); });
+    // QTimer::singleShot(28, []() { SceneController::getIns().setSceneScale(1.2, 1.2); });
+    // QTimer::singleShot(30, []() { SceneController::getIns().setSceneScale(1.2, 1.2); });
 }
 
 void SceneController::setSceneScale(double x, double y) {
@@ -116,7 +140,23 @@ void SceneController::setSceneScale(double x, double y) {
         WARN_MSG("worng scene scale");
         return;
     }
-    UiManager::getIns().UI()->graphicsView->scale(x, y);
+    if (
+        (x>1 || y>1)
+        &&
+        (this->m_sceneScale.first > 1000 || this->m_sceneScale.second > 1000)
+        ) {
+        WARN_MSG("zoom in too much");
+        return;
+    }
+    if (
+        (x<1 || y<1)
+        &&
+        (this->m_sceneScale.first < 0.5 || this->m_sceneScale.second < 0.5)
+        ) {
+        WARN_MSG("zoom out  too much");
+        return;
+    }
+    UiManager::getIns().graphicsView->scale(x, y);
     this->m_sceneScale.first *= x;
     this->m_sceneScale.second *= y;
 }

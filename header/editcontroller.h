@@ -6,51 +6,37 @@
 #include <QMainWindow>
 #include <QTimer>
 #include "arcitem.h"
+#include "combineditem.h"
 #include "editrect.h"
 #include "ellipseitem.h"
-#include "manager.h"
+#include "itemmanager.h"
 #include "polygonitem.h"
 #include "polylineitem.h"
 #include "protocol.h"
 #include "rectitem.h"
 #include "spiralitem.h"
+#include <memory>
 #include <polylinecombine.hpp>
 #include <qgraphicsitem.h>
 
 class EditController {
     friend class EditRect;
+    friend class ProjectManager;
+
 private:
     std::vector < std::shared_ptr < GraphicsItem> > m_currentEditItemGroup
         = std::vector < std::shared_ptr < GraphicsItem> > ();
     std::unique_ptr < EditRect > m_editRect;
     std::vector < std::shared_ptr < GraphicsItem> > m_currentCutCopyItemGroup
         = std::vector < std::shared_ptr < GraphicsItem> > ();
-    /// ********************
-    /// 更新对应的编辑Widget
-    /// ********************
-public:
+    unsigned int m_selectedTabIndex = 0;
+
+public: // 更新对应的编辑Widget
     void updateTabWidget();
     void updateTableViewModel();
-    void updateEditRect() {
-        // 初始化
-        if (!m_editRect) {
-            m_editRect = std::make_unique < EditRect > ();
-            SceneController::getIns().scene->addItem(m_editRect.get());
-        }
-        //
-        if (!m_currentEditItemGroup.empty()) {
-            m_editRect->setEditItems(m_currentEditItemGroup);
-            m_editRect->show();
-        } else {
-            m_editRect->setEditItems(std::vector < std::shared_ptr < GraphicsItem>>());
-            m_editRect->hide();
-        }
-    }
+    void updateEditRect();
 
-    /// ********************
-    /// 编辑回调
-    /// ********************
-public:
+public: // 编辑回调
     /// \brief onTabWidgetCopyTabVectorCopy
     /// tabWidget单个对象编辑的回调;
     void onTabWidgetCopyTabVectorCopy(VectorCopyParams params) {
@@ -60,23 +46,33 @@ public:
         }
         //
         auto curEditItem = this->m_currentEditItemGroup[0];
-        curEditItem->setCopiedItem(params);
+        curEditItem->setCopiedParams(params);
     }
     void onTabWidgetCopyTabMatrixCopy(MatrixCopyParams params) {
         if (this->m_currentEditItemGroup.size() != 1) {
             return;
         }
         auto curEditItem = this->m_currentEditItemGroup[0];
-        curEditItem->setCopiedItem(params);
+        curEditItem->setCopiedParams(params);
     }
-    void onTabWidgetOffsetTabParallelOffset(OffsetParams params) {
+    void onTabWidgetFillTabContourFill(ContourFillParams params) {
         //
         if (this->m_currentEditItemGroup.size() != 1) {
             return;
         }
         auto &curEditItem = this->m_currentEditItemGroup[0];
         //
-        curEditItem->setOffsetItem(params);
+        curEditItem->setFillParams(params);
+        this->updateTableViewModel();
+    }
+    void onTabWidgetOffsetTabHatchFill(HatchFillParams params) {
+        //
+        if (this->m_currentEditItemGroup.size() != 1) {
+            return;
+        }
+        auto &curEditItem = this->m_currentEditItemGroup[0];
+        //
+        curEditItem->setFillParams(params);
         this->updateTableViewModel();
     }
     void onTabWidgetMarkParamsTab(MarkParams params) {
@@ -231,7 +227,7 @@ public:
         if (this->m_currentEditItemGroup.empty()) {
             return;
         }
-        DEBUG_MSG(m_currentEditItemGroup.size());
+        // DEBUG_MSG(m_currentEditItemGroup.size());
         for (size_t i = 0; i < m_currentEditItemGroup.size(); ++i) {
             auto item = m_currentEditItemGroup[i];
             MarkParams mark = item->getMarkParams();
@@ -242,7 +238,7 @@ public:
                 QVariant delta = param.deltaValue;
                 QVariant finalVal;
                 // 处理加法（支持 int 和 double）
-                if (val.typeId() == QVariant::Double || delta.typeId() == QVariant::Double) {
+                if (val.type() == QVariant::Double || delta.type() == QVariant::Double) {
                     finalVal = val.toDouble() + i * delta.toDouble();
                 } else {
                     finalVal = val.toInt() + static_cast < int > (i) * delta.toInt();
@@ -250,14 +246,14 @@ public:
                 const QString& key = param.fieldName;
                 // --- MarkParams ---
                 if (key == "MarkParams: markSpeed" || key == "MarkParams: jumpSpeed"
-                        || key == "MarkParams: power" || key == "MarkParams: pulseWidth") {
+                        || key == "MarkParams: power" || key == "MarkParams: pulseLength") {
                     mark.set(key, finalVal);
-                } else if (key == "MarkParams: frequency" || key == "MarkParams: repetTime"
+                } else if (key == "MarkParams: frequency" || key == "MarkParams: operateTime"
                            || key == "MarkParams: wobelAml" || key == "MarkParams: wobelFreq") {
                     mark.set(key, finalVal);
                 }
                 // --- DelayParams ---
-                else if (key == "DelayParams: startDelay" || key == "DelayParams: endDelay"
+                else if (key == "DelayParams: laserOnDelay" || key == "DelayParams: laserOffDelay"
                          || key == "DelayParams: markDelay" || key == "DelayParams: jumpDelay"
                          || key == "DelayParams: polygonDelay") {
                     delay.set(key, finalVal);
@@ -271,7 +267,7 @@ public:
             }
             item->setMarkParams(mark);
             item->setDelayParams(delay);
-            DEBUG_VAR(pos);
+            // DEBUG_VAR(pos);
             item->setCenterInScene(pos);
         }
         this->updateEditRect();
@@ -344,63 +340,37 @@ public:
         auto aItem = dynamic_cast < GraphicsItem * > (aPtr.get());
         auto bItem = dynamic_cast < GraphicsItem * > (bPtr.get());
         // 转换为 cavc polyline
-        auto cavcA = aItem->getCavcForm(true);
+        auto cavcA = aItem->getCavcForm();
         cavcA.isClosed() = true;
-        auto cavcB = bItem->getCavcForm(true);
+        auto cavcB = bItem->getCavcForm();
         cavcB.isClosed() = true;
         // 执行布尔操作
         cavc::CombineResult < double > result = cavc::combinePolylines(cavcA, cavcB, mode);
         for (const auto &pline : result.remaining) {
             auto item = FromCavcForm(pline);
             SceneController::getIns().scene->addItem(item.get());
-            Manager::getIns().addItem(item);
+            ItemManager::getIns().addItem(item);
         }
         this->updateEditRect();
     }
 
     /// \brief 按钮回调 直接操作当前editItemGroup;
     ///
-    void onBreakOffsetItemTriggered() {
-        if (EditController::getIns().m_currentEditItemGroup.size() != 1) {
-            return;
-        }
-        auto &curEditItem = EditController::getIns().m_currentEditItemGroup[0];
-        auto offsetItems = curEditItem->breakOffsetItem();
-        for (auto &item : offsetItems) {
-            auto uuid = item->getUUID();
-            SceneController::getIns().scene->addItem(item.get());
-            Manager::getIns().addItem(std::move(item));
-            Manager::getIns().setItemSelectable(uuid, true);
-        }
-    }
-    void onBreakCopiedItemTriggered() {
-        if (EditController::getIns().m_currentEditItemGroup.size() != 1) {
-            return;
-        }
-        auto &curEditItem = EditController::getIns().m_currentEditItemGroup[0];
-        auto copiedItems = curEditItem->breakCopiedItem();
-        for (auto &item : copiedItems) {
-            auto uuid = item->getUUID();
-            SceneController::getIns().scene->addItem(item.get());
-            Manager::getIns().addItem(std::move(item));
-            Manager::getIns().setItemSelectable(uuid, true);
-        }
-    }
     void onCenterToOriginTriggered() {
-        if (EditController::getIns().m_currentEditItemGroup.empty ()) {
+        if (this->m_currentEditItemGroup.empty()) {
             return;
         }
-        for (auto& item : EditController::getIns().m_currentEditItemGroup) {
+        for (auto &item : this->m_currentEditItemGroup) {
             item->setCenterInScene(QPointF{0, 0});
         }
         this->updateEditRect();
         this->updateTabWidget();
     }
     void onMirrorHorizontalTriggered() {
-        if (EditController::getIns().m_currentEditItemGroup.empty()) {
+        if (this->m_currentEditItemGroup.empty()) {
             return;
         }
-        for (auto &item : EditController::getIns().m_currentEditItemGroup) {
+        for (auto &item : this->m_currentEditItemGroup) {
             QPointF center = item->getCenterInScene();
             auto vertexCount = item->getVertexCount();
             for (int i = 0; i < vertexCount; i++) {
@@ -423,10 +393,10 @@ public:
         this->updateTabWidget();
     };
     void onMirrorVerticalTriggered() {
-        if (EditController::getIns().m_currentEditItemGroup.empty()) {
+        if (this->m_currentEditItemGroup.empty()) {
             return;
         }
-        for (auto &item : EditController::getIns().m_currentEditItemGroup) {
+        for (auto &item : this->m_currentEditItemGroup) {
             QPointF center = item->getCenterInScene();
             auto vertexCount = item->getVertexCount();
             for (int i = 0; i < vertexCount; i++) {
@@ -451,23 +421,20 @@ public:
     ///
     void onDeleteItemsTriggered() {
         //
-        if (EditController::getIns().m_currentEditItemGroup.empty()) {
+        if (this->m_currentEditItemGroup.empty()) {
             return;
         }
         // 在manager中删除; 先安全只读,不动 item 对象,最后在一起删除; 这里不要边遍历边删
         std::vector < QString > uuids;
-        for (const auto &item : EditController::getIns().m_currentEditItemGroup) {
+        for (const auto &item : this->m_currentEditItemGroup) {
             uuids.push_back(item->getUUID());
         }
         for (const auto &uuid : uuids) {
-            // 一个clearSelection的bug,在remove之后还触发了对象的回调 导致空指针
-            auto item = Manager::getIns().itemMapFind(uuid);
-            SceneController::getIns().scene->removeItem(item.get());//  在场景中删除
-            Manager::getIns().deleteItem(uuid);
-            DEBUG_MSG(uuid + " is deleted");
+            ItemManager::getIns().deleteItem(uuid);
+            // DEBUG_MSG(uuid + " is deleted");
         }
         // 清除editController中的编辑列表
-        EditController::getIns().m_currentEditItemGroup.clear();
+        this->m_currentEditItemGroup.clear();
         // DEBUG
         const auto &items = SceneController::getIns().scene->items();
         INFO_MSG("Scene has " + QString::number(items.size() - 11) + " items");
@@ -476,7 +443,7 @@ public:
     }
     void onCutItemsTriggered() {
         //
-        if (EditController::getIns().m_currentEditItemGroup.empty()) {
+        if (this->m_currentEditItemGroup.empty()) {
             return;
         }
         //
@@ -485,13 +452,13 @@ public:
             auto newItem = item->clone();
             this->m_currentCutCopyItemGroup.push_back(newItem);
         }
-        onDeleteItemsTriggered(); // 触发deletetriggered 删除当前编辑对象
+        this->onDeleteItemsTriggered(); // 触发deletetriggered 删除当前编辑对象
         //
         this->updateEditRect();
     }
     void onCopyItemsTriggered() {
         //
-        if (EditController::getIns().m_currentEditItemGroup.empty()) {
+        if (this->m_currentEditItemGroup.empty()) {
             return;
         }
         //
@@ -505,7 +472,7 @@ public:
     }
     void onPasteItemsTriggered() {
         //
-        if (EditController::getIns().m_currentCutCopyItemGroup.empty()) {
+        if (this->m_currentCutCopyItemGroup.empty()) {
             return;
         }
         //
@@ -513,15 +480,106 @@ public:
             auto newItem = item->clone();
             newItem->setColor(SceneController::getIns().getCurrentLayerColor());
             SceneController::getIns().scene->addItem(newItem.get());
-            Manager::getIns().addItem(std::move (newItem));
+            ItemManager::getIns().addItem(std::move (newItem));
         }
         //
         this->updateEditRect();
     }
-/// ********************
-/// 在treeView和Scene中控制当前编辑对象的回调
-/// ********************
-public:
+    void onCombineItemsTriggered()
+    {
+        if (this->m_currentEditItemGroup.empty()) {
+            return;
+        }
+        // 把对象拷贝进combinedGroup里
+        auto itemGroup = std::make_shared<CombinedItem>();
+        itemGroup->combinedItem(this->m_currentEditItemGroup);
+        // 然后删去原对象; 但注意 这些对象只是在itemManager中删除了,在scene中还是有的;隐藏逻辑都在deleteItemsTriggered里
+        this->onDeleteItemsTriggered();
+        // 这里除了设置颜色外 由于是新创建的对象 没有复制原来的flag 这里还要设置一下可选中;注意 不可以移动的逻辑在addItem里
+        itemGroup->setColor(SceneController::getIns().getCurrentLayerColor());
+        itemGroup->setFlag(QGraphicsItem::ItemIsSelectable, true);
+        SceneController::getIns().scene->addItem(itemGroup.get());
+        ItemManager::getIns().addItem(std::move(itemGroup));
+    }
+    void onBreakContourFillItemTriggered() {
+        if (this->m_currentEditItemGroup.size() != 1) {
+            return;
+        }
+        auto &curEditItem = this->m_currentEditItemGroup[0];
+        auto contourItems = curEditItem->breakContourFillItem();
+        for (auto &item : contourItems) {
+            auto uuid = item->getUUID();
+            SceneController::getIns().scene->addItem(item.get());
+            {
+                item->setCenterInScene (item->getCenterInScene ());// 强制渲染试试
+                item->setVisible (true);// 可能在删除的时候设置了visible
+            }
+            ItemManager::getIns().addItem(std::move(item));
+            ItemManager::getIns().setItemSelectable(uuid, true);
+        }
+    }
+    void onBreakHatchFillItemTriggered() {
+        if (this->m_currentEditItemGroup.size() != 1) {
+            return;
+        }
+        auto &curEditItem = this->m_currentEditItemGroup[0];
+        auto hatchItems = curEditItem->breakHatchFillItem();
+        for (auto &item : hatchItems) {
+            auto uuid = item->getUUID();
+            SceneController::getIns().scene->addItem(item.get());
+            {
+                item->setCenterInScene (item->getCenterInScene ());// 强制渲染试试
+                item->setVisible (true);// 可能在删除的时候设置了visible
+            }
+            ItemManager::getIns().addItem(std::move(item));
+            ItemManager::getIns().setItemSelectable(uuid, true);
+        }
+    }
+    void onBreakCopiedItemTriggered() {
+        if (this->m_currentEditItemGroup.size() != 1) {
+            return;
+        }
+        auto &curEditItem = this->m_currentEditItemGroup[0];
+        auto copiedItems = curEditItem->breakCopiedItem();
+        for (auto &item : copiedItems) {
+            auto uuid = item->getUUID();
+            SceneController::getIns().scene->addItem(item.get());
+            {
+                item->setCenterInScene (item->getCenterInScene ());// 强制渲染试试
+                item->setVisible (true);// 可能在删除的时候设置了visible
+            }
+            ItemManager::getIns().addItem(std::move(item));
+            ItemManager::getIns().setItemSelectable(uuid, true);
+        }
+    }
+    void onBreakItemsTriggered()
+    {
+        if (this->m_currentEditItemGroup.size() != 1
+            && this->m_currentEditItemGroup[0]->type() != GraphicsItemType::Combined) {
+            return;
+        }
+        std::shared_ptr<CombinedItem> combinedItem = std::dynamic_pointer_cast<CombinedItem>(this->m_currentEditItemGroup[0]);
+        if (!combinedItem)
+        {
+            WARN_MSG("not combinedItem type; can not break;");
+            return;
+        }
+        auto itemList = combinedItem->breakItem();
+        this->onDeleteItemsTriggered();
+        for (auto &item : itemList) {
+            // 这些对象只是指针资源存在 既不在scene中 也不在itemmanager中; 所以要设置additem
+            auto uuid = item->getUUID ();
+            SceneController::getIns().scene->addItem(item.get());
+            {
+                item->setCenterInScene (item->getCenterInScene ());// 强制渲染试试
+                item->setVisible (true);// 可能在删除的时候设置了visible
+            }
+            ItemManager::getIns().addItem(std::move(item));
+            ItemManager::getIns().setItemSelectable(uuid, true);
+        }
+    }
+
+public: // 在treeView和Scene中控制当前编辑对象的回调
     /// \brief onTreeViewModelClicked
     /// treeView中node点击回调
     void onTreeViewModelClicked(const QModelIndex &index) {}
@@ -547,22 +605,24 @@ public:
     /// 物体上鼠标press事件
     void onGraphicsItemMousePress(UUID uuid) {}
 
-    ///
     /// \brief onTreeViewModelSelectAllItemsInGroup
     ///
     void onTreeViewModelSelectAllItemsInGroup();
     void onTreeViewModelAddGroup();
     void onTreeViewModelDeleteGroup();
 
-/// ********************
-/// 单例初始化
-/// ********************
-private:
+public:
+    /// \brief setTabIndex
+    ///  记录上次使用的tab
+    void setTabIndex(int index) { this->m_selectedTabIndex = index; }
+
+private: // 单例初始化
     static EditController ins;
     EditController() {};
     EditController(const EditController &);
     ~EditController() {};
     EditController &operator = (const EditController &);
+
 public:
     static EditController &getIns();
 };

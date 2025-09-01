@@ -60,24 +60,22 @@ enum GraphicsItemType /* 用于识别type */
     Combined = 6279,
 };
 
-const std::pair < double, double > DisplayPointSize = std::pair < double, double > {1, 1}; /*标准点在x、y方向上的半径*/
-const std::pair < double, double > EditPointSize = std::pair < double, double > {4, 4};
 
 /*****************************************************************************
- * Manager
- * PropertyMap
+ * ItemManager
+ * editTabWidget
  *****************************************************************************/
 using UUID = QString;
 
 struct MarkParams {
-    double markSpeed = 1000;
-    double jumpSpeed = 3000;
-    int frequency = 100000;
-    int repetTime = 1;
-    double power = 0;
-    double pulseWidth = 2;
-    int wobelAml = 0;
-    int wobelFreq = 100;
+    double markSpeed = 1000;// mm/s
+    double jumpSpeed = 2000;// mm/s
+    double  frequency = 100;// kHz
+    int operateTime = 1; // 1代表打1次 n代表打n次
+    double power = 5;// percentage
+    double pulseLength = 0.001;// ms
+    double wobelAml = 0;
+    double wobelFreq = 100;
 
     bool set(const QString& key, const QVariant& val) {
         if (key == "markSpeed" || key == "MarkParams: markSpeed")        {
@@ -89,27 +87,27 @@ struct MarkParams {
             return true;
         }
         if (key == "frequency" || key == "MarkParams: frequency")        {
-            frequency = val.toInt();
+            frequency = val.toDouble();
             return true;
         }
-        if (key == "repetTime" || key == "MarkParams: repetTime")        {
-            repetTime = val.toInt();
+        if (key == "operateTime" || key == "MarkParams: operateTime")        {
+            operateTime = val.toDouble();
             return true;
         }
         if (key == "power" || key == "MarkParams: power")            {
             power = val.toDouble();
             return true;
         }
-        if (key == "pulseWidth" || key == "MarkParams: pulseWidth")       {
-            pulseWidth = val.toDouble();
+        if (key == "pulseLength" || key == "MarkParams: pulseLength")       {
+            pulseLength = val.toDouble();
             return true;
         }
         if (key == "wobelAml" || key == "MarkParams: wobelAml")         {
-            wobelAml = val.toInt();
+            wobelAml = val.toDouble();
             return true;
         }
         if (key == "wobelFreq" || key == "MarkParams: wobelFreq")        {
-            wobelFreq = val.toInt();
+            wobelFreq = val.toDouble();
             return true;
         }
         return false;
@@ -117,46 +115,54 @@ struct MarkParams {
 };
 
 struct DelayParams {
-    int startDelay = 100;
-    int endDelay = 120;
-    int markDelay = 10;
-    int jumpDelay = 20;
-    int polygonDelay = 0;
+    double laserOnDelay = 0.1; // ms
+    double laserOffDelay = 1; // ms
+    double markDelay = 0.1; // ms
+    double jumpDelay = 0.1; // ms
+    double polygonDelay = 0.1; // ms
 
     bool set(const QString& key, const QVariant& val) {
-        if (key == "startDelay" || key == "DelayParams: startDelay")     {
-            startDelay = val.toInt();
+        if (key == "laserOnDelay" || key == "DelayParams: laserOnDelay")     {
+            laserOnDelay = val.toDouble();
             return true;
         }
-        if (key == "endDelay" || key == "DelayParams: endDelay")       {
-            endDelay = val.toInt();
+        if (key == "laserOffDelay" || key == "DelayParams: laserOffDelay")       {
+            laserOffDelay = val.toDouble();
             return true;
         }
         if (key == "markDelay" || key == "DelayParams: markDelay")      {
-            markDelay = val.toInt();
+            markDelay = val.toDouble();
             return true;
         }
         if (key == "jumpDelay" || key == "DelayParams: jumpDelay")      {
-            jumpDelay = val.toInt();
+            jumpDelay = val.toDouble();
             return true;
         }
         if (key == "polygonDelay" || key == "DelayParams: polygonDelay")   {
-            polygonDelay = val.toInt();
+            polygonDelay = val.toDouble();
             return true;
         }
         return false;
     }
 };
 
-struct OffsetParams {
-    double offset;
-    int offsetCount;
+struct ContourFillParams {
+    double offset=0;
+    int offsetCount=0;
+};
+
+struct HatchFillParams{
+    double spacing = 0; // mm 填充线段间隔
+    double startAngle = 0; // degree
+    double sideLength = 0;// 填充线段相对于填充多边形的距离
+    double accumulateAngle = 0; // 均匀打印功能: 可以旋转打印填充线段
+    int operateCount = 1; // 填充次数(设置为0就是不填充)
 };
 
 struct VectorCopyParams {
-    QPointF dir;
-    double spacing;
-    int count;
+    QPointF dir = {0,0};
+    double spacing = 0;
+    int count = 0;
 
     void setEmpty() {
         dir = QPointF(0, 0);
@@ -169,13 +175,13 @@ struct VectorCopyParams {
 };
 
 struct MatrixCopyParams {
-    QPointF hVec;
-    QPointF vVec;
-    double hSpacing;
-    double vSpacing;
-    int hCount;
-    int vCount;
-    int copiedOrder;
+    QPointF hVec= {0,0};
+    QPointF vVec= {0,0};
+    double hSpacing = 0;// mm
+    double vSpacing=0; // mm
+    int hCount=0;
+    int vCount=0;
+    int copiedOrder=0;
 
     void setEmpty() {
         hVec = QPointF(0, 0);
@@ -196,6 +202,12 @@ struct MatrixCopyParams {
                copiedOrder == 0;
     }
 };
+
+/*****************************************************************************
+ * Hardware
+ * systemTabWidgeet
+ *****************************************************************************/
+
 
 /*****************************************************************************
  * TreeViewModel

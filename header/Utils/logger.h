@@ -26,15 +26,15 @@ do { \
 } while (0)
 
 
-#define FATAL_MSG(var) \
-    do { \
-        qFatal()  << (var); \
-} while (0)
+// #define WARN_MSG(var) \
+// do { \
+//     qFatal("%s", QString(var).toUtf8().constData()); \
+// } while (0)
 
 #define INFO_MSG(var) \
-    do { \
-            qInfo()  << (var); \
-    } while (0)
+do { \
+        qInfo()  << (var); \
+} while (0)
 
 #define DEBUG_MSG(var) \
 do { \
@@ -47,6 +47,7 @@ do { \
 } while (0)
 
 void initLogger();
+void initLogFile();
 void MessageHandler(QtMsgType type,const QMessageLogContext &context,const QString &msg);
 
 #endif // LOGGER_H

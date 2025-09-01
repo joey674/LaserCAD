@@ -47,7 +47,6 @@ public:
         item->animate();
         return item;
     }
-
     QJsonObject saveToJson() const override {
         // 保存基类参数
         QJsonObject obj = saveBaseParamsToJson();
@@ -67,13 +66,14 @@ public:
         obj["rotateAngle"] = m_rotateAngle;
         return obj;
     }
+
 public:
     bool setVertexInScene(const int index, const Vertex vertex) override {
         if (index > 1) {
             WARN_VAR(index);
             return false;
         }
-        QPointF pos = vertex.point - this->scenePos();
+        QPointF pos = vertex.point;
         this->m_center = Vertex{pos, 0};
         animate();
         return true;
@@ -95,11 +95,9 @@ public:
         animate();
     }
     bool setCenterInScene(const QPointF point) override {
-        // DEBUG_MSG("use circle setCenterInScene");
-        // DEBUG_VAR(point);
         QPointF currentCenter = this->getCenterInScene();
         QPointF offset = point - currentCenter;
-        this->setPos(this->pos() + offset);
+        this->m_center.point = this->m_center.point + offset;
         this->animate();
         return true;
     }
@@ -109,11 +107,6 @@ public:
         }
         m_rotateAngle = angle;
         animate();
-        return true;
-    }
-
-    bool rotate(const double angle) override {
-        //TODO
         return true;
     }
     std::vector < std::shared_ptr < GraphicsItem>> breakCopiedItem() override {
@@ -126,48 +119,52 @@ public:
         std::vector < std::shared_ptr < GraphicsItem>> result;
         result.reserve(this->m_copiedItemList.size());
         for (auto &&item : std::move(this->m_copiedItemList)) {
-            item->setPos(this->pos()); // 把位置也更新了; 作为copiedItem是不会保存这个数据的
             result.emplace_back(std::move(item));
         }
         m_copiedItemList.clear();
         return result;
     }
-    std::vector < std::shared_ptr < GraphicsItem>> breakOffsetItem() override {
+    std::vector < std::shared_ptr < GraphicsItem>> breakContourFillItem() override {
         // 获取当前最新的copiedItem
         this->animate();
         // 设置Params为空
-        m_offsetParams.offset = 0;
-        m_offsetParams.offsetCount = 0;
+        m_contourFillParams.offset = 0;
+        m_contourFillParams.offsetCount = 0;
         //获取当前offsetItem  如果没有offsetItem就返回空数组
         std::vector < std::shared_ptr < GraphicsItem>> result;
-        result.reserve(this->m_offsetItemList.size());
-        for (auto &&item : std::move(this->m_offsetItemList)) {
-            item->setPos(this->pos()); // 把位置也更新了; 作为offsetItem是不会保存这个数据的
+        result.reserve(this->m_contourFillItemList.size());
+        for (auto &&item : std::move(this->m_contourFillItemList)) {
+
             result.emplace_back(std::move(item));
         }
-        m_offsetItemList.clear();
+        m_contourFillItemList.clear();
+        return result;
+    };
+    std::vector < std::shared_ptr < GraphicsItem>> breakHatchFillItem() override {
+        std::vector < std::shared_ptr < GraphicsItem>> result;
         return result;
     };
 
 protected:
-    bool updateParallelOffsetItem() override {
-        //
-        if (this->m_offsetParams.offset == 0 || this->m_offsetParams.offsetCount == 0) {
-            return true;
-        }
-        this->m_offsetItemList.clear();
-        for (int offsetIndex = 1; offsetIndex <= this->m_offsetParams.offsetCount; offsetIndex++) {
-            // 输入cavc库
-            cavc::Polyline < double > input = this->getCavcForm(false);
-            input.isClosed() = false;
-            std::vector < cavc::Polyline < double>> results
-                = cavc::parallelOffset(input, this->m_offsetParams.offset * offsetIndex);
-            // 获取结果
-            for (const auto &polyline : results) {
-                auto item = FromCavcForm(polyline);
-                this->m_offsetItemList.push_back(std::move(item));
-            }
-        }
+    bool updateContourFillItem() override { // 螺旋线没有Contour
+        // this->m_contourFillItemList.clear();
+        // //
+        // if (this->m_contourFillParams.offset == 0 || this->m_contourFillParams.offsetCount == 0) {
+        //     return true;
+        // }
+
+        // for (int offsetIndex = 1; offsetIndex <= this->m_contourFillParams.offsetCount; offsetIndex++) {
+        //     // 输入cavc库
+        //     cavc::Polyline < double > input = this->getCavcForm(false);
+        //     input.isClosed() = false;
+        //     std::vector < cavc::Polyline < double>> results
+        //         = cavc::parallelOffset(input, this->m_contourFillParams.offset * offsetIndex);
+        //     // 获取结果
+        //     for (const auto &polyline : results) {
+        //         auto item = FromCavcForm(polyline);
+        //         this->m_contourFillItemList.push_back(std::move(item));
+        //     }
+        // }
         return true;
     }
     bool updatePaintItem() override {
@@ -299,16 +296,10 @@ protected:
         }
         return false;
     }
-    QRectF getBoundingRectBasis() const override {
-        if (!this->m_paintItem) {
-            return QRectF();
-        }
-        QRectF newRect = m_paintItem->boundingRect();
-        return newRect;
-    }
+    bool updateHatchFillItem() override{ return true;} // 螺旋线没有Hatch
 
 public:
-    cavc::Polyline < double > getCavcForm(bool inSceneCoord) const override {
+    cavc::Polyline < double > getCavcForm() const override {
         cavc::Polyline < double > polyline;
         if (m_startRadius >= m_endRadius || m_turns <= 0 || m_angleStepDeg <= 0) {
             return polyline;
@@ -317,7 +308,7 @@ public:
         const double angleStepRad = m_angleStepDeg * M_PI / 180.0;
         const double totalSteps = totalAngleDeg / m_angleStepDeg;
         const double radiusStep = (m_endRadius - m_startRadius) / totalSteps;
-        const QPointF center = inSceneCoord ? getCenterInScene() : m_center.point;
+        const QPointF center = m_center.point;
         for (int i = 0; i <= totalSteps; ++i) {
             double angle = i * angleStepRad;
             double radius = m_startRadius + radiusStep * i;
@@ -332,20 +323,17 @@ public:
         }
         QPointF point = m_center.point;
         double angle = m_center.angle;
-        QPointF pos = point + this->scenePos();
-        return Vertex{pos, angle};
+        return Vertex{point, angle};
     }
-    QPointF getCenterInScene() const override {
-        auto posOffset = this->pos();
-        auto centerPos = this->m_center.point + posOffset;
-        // DEBUG_VAR(centerPos);
-        return centerPos;
-    }
+    QPointF getCenterInScene() const override { return this->m_center.point; }
     uint getVertexCount() const override {
         return 1;
     }
     QString getName() const override {
         return "SpiralItem";
+    }
+    int type() const override {
+        return GraphicsItemType::Spiral;
     }
     double getStartRadius() const {
         return m_startRadius;
@@ -362,10 +350,76 @@ public:
     double getRotateAngle() const {
         return m_rotateAngle;
     }
+    QRectF getBoundingRectBasis() const override {
+        QPointF center = this->m_center.point;
+        double radius = this->m_endRadius;
 
-public:
-    int type() const override {
-        return GraphicsItemType::Spiral;
+        QRectF newRect(center.x() - radius,
+                       center.y() - radius,
+                       2 * radius,
+                       2 * radius);
+        return newRect;
+    }
+    std::vector<LaserDeviceCommand> getLaserCommand() override{
+        this->animate ();
+        auto commandList = GraphicsItem::getLaserCommand();
+        auto repeatTime = this->getMarkParams().operateTime;
+
+        const QPointF center = m_center.point;
+        const double totalAngleDeg = m_turns * 360.0;
+        const double angleStepRad = m_angleStepDeg * M_PI / 180.0;
+        const double totalSteps = totalAngleDeg / m_angleStepDeg;
+        const double radiusStep = (m_endRadius - m_startRadius) / totalSteps;
+        const double baseAngleRad = m_rotateAngle * M_PI / 180.0;
+
+        for (int i = 0; i < repeatTime; i++) {
+            // 打印自身Item
+            bool first = true;
+            for (int i = 0; i <= totalSteps; ++i) {
+                double angle = baseAngleRad + i * angleStepRad;
+                double radius = m_startRadius + radiusStep * i;
+                QPointF p = center + QPointF(std::cos(angle) * radius,
+                                             std::sin(angle) * radius);
+                if (first) {
+                    commandList.emplace_back(JumpCommand{p.x(), p.y()});
+                    first = false;
+                } else {
+                    commandList.emplace_back(MarkCommand{p.x(), p.y()});
+                }
+            }
+            // // 打印 CONTOUR FillItem
+            // for (const auto& contourFillItem : m_contourFillItemList){
+            //     auto cmdList1 = contourFillItem->getLaserCommand ();
+            //     commandList.insert(commandList.end(), cmdList1.begin(), cmdList1.end());
+            // }
+            // // 打印 HATCH FillItem (这里通过更新startAngle来获取累进的hatch,最后再改回去)
+            // auto startAngle = this->m_hatchFillParams.startAngle;
+            // for (int hatchIdx = 0; hatchIdx < this->m_hatchFillParams.operateCount; hatchIdx++) {
+            //     for (const auto& hatchFillItem : m_hatchFillItemList){
+            //         auto cmdList2 = hatchFillItem->getLaserCommand ();
+            //         commandList.insert(commandList.end(), cmdList2.begin(), cmdList2.end());
+            //     }
+            //     this->m_hatchFillParams.startAngle += this->m_hatchFillParams.accumulateAngle;
+            //     this->updateHatchFillItem ();
+            // }
+            // this->m_hatchFillParams.startAngle = startAngle;
+            // 打印COPY Item
+            for (const auto& copyItem : m_copiedItemList){
+                auto cmd = copyItem->getLaserCommand ();
+                commandList.insert (commandList.end (),cmd.begin (),cmd.end ());
+            }
+        }
+        return commandList;
+    }
+    std::vector<std::shared_ptr<QGraphicsItem>> getPaintItemList() override
+    {
+        this->animate();
+        std::vector<std::shared_ptr<QGraphicsItem>> list;
+        list.push_back(this->m_paintItem);
+        list.insert(list.end(), m_contourFillItemList.begin(), m_contourFillItemList.end());
+        list.insert(list.end(), m_copiedItemList.begin(), m_copiedItemList.end());
+        list.insert(list.end(), m_hatchFillItemList.begin(), m_hatchFillItemList.end());
+        return list;
     }
 
 protected:
@@ -373,14 +427,14 @@ protected:
         if (!this->m_paintItem) {
             return QRectF();
         }
-        QRectF newRect = m_paintItem->boundingRect();
-        // 包含offsetItem
+        QRectF newRect = this->getBoundingRectBasis ();
+        // 包含contourFillItem
         newRect = newRect.adjusted(
-                      -abs(this->m_offsetParams.offset) * this->m_offsetParams.offsetCount - 1,
-                      -abs(this->m_offsetParams.offset) * this->m_offsetParams.offsetCount - 1,
-                      abs(this->m_offsetParams.offset) * this->m_offsetParams.offsetCount + 1,
-                      abs(this->m_offsetParams.offset) * this->m_offsetParams.offsetCount + 1);
-        // 包含所有 copiedItem
+                      -abs(this->m_contourFillParams.offset) * this->m_contourFillParams.offsetCount ,
+                      -abs(this->m_contourFillParams.offset) * this->m_contourFillParams.offsetCount ,
+                      abs(this->m_contourFillParams.offset) * this->m_contourFillParams.offsetCount ,
+                      abs(this->m_contourFillParams.offset) * this->m_contourFillParams.offsetCount );
+        // 包含copiedItem
         for (const auto &item : m_copiedItemList) {
             if (item) {
                 newRect = newRect.united(item->boundingRect());
@@ -396,11 +450,15 @@ protected:
         // 绘制线段
         this->m_paintItem->paint(painter, &optionx, widget);
         // 绘制offset
-        for (auto &item : this->m_offsetItemList) {
+        for (auto &item : this->m_contourFillItemList) {
             item->paint(painter, &optionx, widget);
         }
         // 绘制copied
         for (auto &item : this->m_copiedItemList) {
+            item->paint(painter, &optionx, widget);
+        }
+        // 绘制fill
+        for (auto &item : this->m_hatchFillItemList) {
             item->paint(painter, &optionx, widget);
         }
     }
@@ -414,8 +472,9 @@ private:
     double m_rotateAngle = 0; // 旋转角度
     //
     std::shared_ptr < QGraphicsPathItem > m_paintItem;
-    std::vector < std::shared_ptr < PolylineItem>> m_offsetItemList;
+    std::vector < std::shared_ptr < PolylineItem>> m_contourFillItemList;
     std::vector < std::shared_ptr < SpiralItem>> m_copiedItemList;
+    std::vector < std::shared_ptr < PolylineItem>> m_hatchFillItemList;
 };
 
 #endif // SPIRALITEM_H

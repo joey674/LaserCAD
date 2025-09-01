@@ -6,14 +6,6 @@
 #include <QLabel>
 #include <qgraphicsitem.h>
 #include <QTreeView>
-#include "titlebar.h"
-
-
-QT_BEGIN_NAMESPACE
-namespace Ui {
-    class MainWindow;
-}
-QT_END_NAMESPACE
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -21,7 +13,6 @@ public:
     MainWindow(QWidget *parent = nullptr);
     ~MainWindow();
 private: // 初始化组件./绑定硬件
-    TitleBar *titleBar;
     QLabel *labelMouseCoordinate;
     void initTitleBar();
     void initGraphicsView();
@@ -33,8 +24,6 @@ private: // 初始化组件./绑定硬件
     void initTreeViewModel();
     void initTableViewModel();
     void initTabWidget();
-    void initLaserWorker();
-    void initHardWareButton();
     void initProjectButton();
 
 public: // 把编辑/绘制模式下几个按钮按下的逻辑的初始化抽象一下
@@ -70,8 +59,11 @@ private slots: // 编辑工具按钮
     //
     void onDragSceneButtonClicked();
     //
+    void onCombineButtonClicked();
+    void onBreakButtonClicked();
     void onBreakCopiedItemButtonClicked();
-    void onBreakOffsetItemButtonClicked();
+    void onBreakContourFillItemButtonClicked();
+    void onBreakHatchFillItemButtonClicked();
     //
     void onDeleteButtonClicked();
     void onCutButtonClicked();
@@ -88,8 +80,6 @@ private slots: // 硬件信号按钮
     void onDelayTimeButtonClicked();
     void onMotionButtonClicked();
     void onLoopButtonClicked();
-private slots: // 硬件操作按钮
-    void onMarkButtonClicked();
 private slots: //图层按钮
     void onAddLayerButtonClicked();
     void onDeleteLayerButtonClicked();

@@ -28,3 +28,9 @@ It provides powerful drawing capabilities, advanced laser command configuration,
 - Fully scriptable workflows for automation.
 - Optimized for both high-speed marking and ultra-fine precision work.
 
+## 打包脚本
+copy LaserCAD.exe -> release/
+copy dll -> release/
+windeployqt LaserCAD.exe(in release/)
+
+

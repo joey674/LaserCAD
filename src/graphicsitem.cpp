@@ -11,26 +11,26 @@ void GraphicsItem::cloneBaseParamsFromJson(const QJsonObject &obj) {
         m_markParams.markSpeed = m["markSpeed"].toDouble();
         m_markParams.jumpSpeed = m["jumpSpeed"].toDouble();
         m_markParams.frequency = m["frequency"].toInt();
-        m_markParams.repetTime = m["repetTime"].toInt();
+        m_markParams.operateTime = m["operateTime"].toInt();
         m_markParams.power = m["power"].toDouble();
-        m_markParams.pulseWidth = m["pulseWidth"].toDouble();
+        m_markParams.pulseLength = m["pulseLength"].toDouble();
         m_markParams.wobelAml = m["wobelAml"].toInt();
         m_markParams.wobelFreq = m["wobelFreq"].toInt();
     }
     // m_delayParams
     if (obj.contains("delayParams")) {
         QJsonObject d = obj["delayParams"].toObject();
-        m_delayParams.startDelay = d["startDelay"].toInt();
-        m_delayParams.endDelay = d["endDelay"].toInt();
+        m_delayParams.laserOnDelay = d["laserOnDelay"].toInt();
+        m_delayParams.laserOffDelay = d["laserOffDelay"].toInt();
         m_delayParams.markDelay = d["markDelay"].toInt();
         m_delayParams.jumpDelay = d["jumpDelay"].toInt();
         m_delayParams.polygonDelay = d["polygonDelay"].toInt();
     }
-    // m_offsetParams
+    // m_contourFillParams
     if (obj.contains("offsetParams")) {
         QJsonObject o = obj["offsetParams"].toObject();
-        m_offsetParams.offset = o["offset"].toDouble();
-        m_offsetParams.offsetCount = o["offsetCount"].toInt();
+        m_contourFillParams.offset = o["offset"].toDouble();
+        m_contourFillParams.offsetCount = o["offsetCount"].toInt();
     }
     // m_vectorCopyParams
     if (obj.contains("vectorCopyParams")) {
@@ -58,27 +58,27 @@ QJsonObject GraphicsItem::saveBaseParamsToJson() const {
     obj["color"] = m_color.name ();
     // --- MarkParams ---
     QJsonObject mark;
-    mark["markSpeed"] = m_markParams.markSpeed;
+    mark["markSpeed"] = QJsonValue(static_cast<int>(m_markParams.markSpeed));
     mark["jumpSpeed"] = m_markParams.jumpSpeed;
-    mark["frequency"] = m_markParams.frequency;
-    mark["repetTime"] = m_markParams.repetTime;
+    mark["frequency"] = QJsonValue(static_cast<int>(m_markParams.frequency));
+    mark["operateTime"] = QJsonValue(static_cast<int>(m_markParams.operateTime));
     mark["power"] = m_markParams.power;
-    mark["pulseWidth"] = m_markParams.pulseWidth;
-    mark["wobelAml"] = m_markParams.wobelAml;
-    mark["wobelFreq"] = m_markParams.wobelFreq;
+    mark["pulseLength"] = QJsonValue(static_cast<int>(m_markParams.pulseLength));
+    mark["wobelAml"] = QJsonValue(static_cast<int>(m_markParams.wobelAml));
+    mark["wobelFreq"] = QJsonValue(static_cast<int>(m_markParams.wobelFreq));
     obj["markParams"] = mark;
     // --- DelayParams ---
     QJsonObject delay;
-    delay["startDelay"] = m_delayParams.startDelay;
-    delay["endDelay"] = m_delayParams.endDelay;
-    delay["markDelay"] = m_delayParams.markDelay;
-    delay["jumpDelay"] = m_delayParams.jumpDelay;
-    delay["polygonDelay"] = m_delayParams.polygonDelay;
+    delay["laserOnDelay"] = QJsonValue(static_cast<int>(m_delayParams.laserOnDelay));
+    delay["laserOffDelay"] = QJsonValue(static_cast<int>(m_delayParams.laserOffDelay));
+    delay["markDelay"] = QJsonValue(static_cast<int>(m_delayParams.markDelay));
+    delay["jumpDelay"] = QJsonValue(static_cast<int>(m_delayParams.jumpDelay));
+    delay["polygonDelay"] = QJsonValue(static_cast<int>(m_delayParams.polygonDelay));
     obj["delayParams"] = delay;
-    // --- OffsetParams ---
+    // --- ContourFillParams ---
     QJsonObject offset;
-    offset["offset"] = m_offsetParams.offset;
-    offset["offsetCount"] = m_offsetParams.offsetCount;
+    offset["offset"] = m_contourFillParams.offset;
+    offset["offsetCount"] = m_contourFillParams.offsetCount;
     obj["offsetParams"] = offset;
     // --- VectorCopyParams ---
     QJsonObject vector;

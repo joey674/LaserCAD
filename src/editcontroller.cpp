@@ -11,70 +11,77 @@
 #include <QModelIndexList>
 
 EditController EditController::ins;
+EditController &EditController::getIns() {
+    return ins;
+}
 
 ///
 /// \brief EditController::updateTabWidget
 ///
 void EditController::updateTabWidget() {
     // clear
-    TabWidget *tabWidget = UiManager::getIns().UI()->tabWidget;
-    tabWidget->clearAllTabs();
+    TabWidget *editTabWidget = UiManager::getIns(). editTabWidget;
+    editTabWidget->clearAllTabs();
     //
     if (this->m_currentEditItemGroup.empty()) {
         // WARN_MSG("no edit item");
-        return;
     } else if (this->m_currentEditItemGroup.size() == 1) { // 只有一个编辑对象
         auto curEditItem = this->m_currentEditItemGroup[0];
         switch (curEditItem->type()) {
             case GraphicsItemType::Arc:
-                UiManager::getIns().UI()->tabWidget->addArcGeometryTab(curEditItem->getUUID());
+                UiManager::getIns(). editTabWidget->addArcGeometryTab(curEditItem->getUUID());
                 break;
             case GraphicsItemType::Circle:
-                UiManager::getIns().UI()->tabWidget->addCircleGeometryTab(curEditItem->getUUID());
+                UiManager::getIns(). editTabWidget->addCircleGeometryTab(curEditItem->getUUID());
                 break;
             case GraphicsItemType::Line:
-                UiManager::getIns().UI()->tabWidget->addLineGeometryTab(curEditItem->getUUID());
+                UiManager::getIns(). editTabWidget->addLineGeometryTab(curEditItem->getUUID());
                 break;
             case GraphicsItemType::Point:
-                UiManager::getIns().UI()->tabWidget->addPointGeometryTab(curEditItem->getUUID());
+                UiManager::getIns(). editTabWidget->addPointGeometryTab(curEditItem->getUUID());
                 break;
             case GraphicsItemType::Polyline:
-                // UiManager::getIns().UI()->tabWidget->addPolylineGeometryTab(curEditItem->getUUID());
+                // UiManager::getIns(). editTabWidget->addPolylineGeometryTab(curEditItem->getUUID());
                 break;
             case GraphicsItemType::Rect:
-                UiManager::getIns().UI()->tabWidget->addRectGeometryTab(curEditItem->getUUID());
+                UiManager::getIns(). editTabWidget->addRectGeometryTab(curEditItem->getUUID());
                 break;
             case GraphicsItemType::Ellipse:
-                UiManager::getIns().UI()->tabWidget->addEllipseGeometryTab(curEditItem->getUUID());
+                UiManager::getIns(). editTabWidget->addEllipseGeometryTab(curEditItem->getUUID());
                 break;
             case GraphicsItemType::Spiral:
-                UiManager::getIns().UI()->tabWidget->addSpiralGeometryTab(curEditItem->getUUID());
+                UiManager::getIns(). editTabWidget->addSpiralGeometryTab(curEditItem->getUUID());
                 break;
             case GraphicsItemType::Polygon:
-                UiManager::getIns().UI()->tabWidget->addPolygonGeometryTab(curEditItem->getUUID());
+                UiManager::getIns(). editTabWidget->addPolygonGeometryTab(curEditItem->getUUID());
                 break;
             default:
                 break;
         }
-        UiManager::getIns().UI()->tabWidget->addCopyTab(curEditItem->getUUID());
-        UiManager::getIns().UI()->tabWidget->addOffsetTab(curEditItem->getUUID());
-        UiManager::getIns().UI()->tabWidget->addMarkParamsTab(curEditItem->getUUID());
-        UiManager::getIns().UI()->tabWidget->addDelayParamsTab(curEditItem->getUUID());
-        return;
+        UiManager::getIns(). editTabWidget->addCopyTab(curEditItem->getUUID());
+        UiManager::getIns(). editTabWidget->addFillTab(curEditItem->getUUID());
+        UiManager::getIns(). editTabWidget->addMarkParamsTab(curEditItem->getUUID());
+        UiManager::getIns(). editTabWidget->addDelayParamsTab(curEditItem->getUUID());
     } else { // 多个编辑对象
         auto uuids = std::vector < UUID > ();
         for (auto item : this->m_currentEditItemGroup) {
             uuids.push_back(item->getUUID());
         }
-        UiManager::getIns().UI()->tabWidget->addMultiItemsEditTab(uuids);
-        UiManager::getIns().UI()->tabWidget->addMultiItemsAlignTab(uuids);
-        UiManager::getIns().UI()->tabWidget->addDuoItemsBoolOpTab(uuids);
+        UiManager::getIns(). editTabWidget->addMultiItemsEditTab(uuids);
+        UiManager::getIns(). editTabWidget->addMultiItemsAlignTab(uuids);
+        UiManager::getIns(). editTabWidget->addDuoItemsBoolOpTab(uuids);
+    }
+
+    // 记录上次手动切换的tab序号; 然后在之后updateTab的时候主动打开
+    auto indexCount = UiManager::getIns().editTabWidget->count();
+    if (m_selectedTabIndex <= indexCount - 1) {
+        UiManager::getIns().editTabWidget->setCurrentIndex(m_selectedTabIndex);
     }
 }
 
 void EditController::updateTableViewModel() {
     // // clear
-    // TableModel* model = qobject_cast < TableModel * > (UiManager::getIns().UI()->tableView->model());
+    // TableModel* model = qobject_cast < TableModel * > (UiManager::getIns(). tableView->model());
     // model->clear();
     // //
     // if (this->m_currentEditItemGroup.empty()) {
@@ -86,10 +93,27 @@ void EditController::updateTableViewModel() {
     // }
 }
 
+void EditController::updateEditRect()
+{
+    // 初始化
+    if (!m_editRect) {
+        m_editRect = std::make_unique<EditRect>();
+        SceneController::getIns().scene->addItem(m_editRect.get());
+    }
+    //
+    if (!m_currentEditItemGroup.empty()) {
+        m_editRect->setEditItems(m_currentEditItemGroup);
+        m_editRect->show();
+    } else {
+        m_editRect->setEditItems(std::vector<std::shared_ptr<GraphicsItem>>());
+        m_editRect->hide();
+    }
+}
+
 void EditController::onTreeViewModelSelectionChanged(
     const QItemSelection &selected,
     const QItemSelection &deselected) {
-    auto treeView = UiManager::getIns().UI()->treeView;
+    auto treeView = UiManager::getIns(). treeView;
     TreeModel *model = qobject_cast < TreeModel * > (treeView->model());
     // 分类出来(注意这里用的是所有选中, selected只是新选中的信号量 不是所有选中目标)
     QSet < QModelIndex > groupIndexes;
@@ -134,7 +158,7 @@ void EditController::onTreeViewModelSelectionChanged(
     for (const QModelIndex &idx : selected.indexes()) {
         QString type = model->nodeProperty(idx, TreeNodePropertyIndex::Type).toString();
         UUID uuid = model->nodeProperty(idx, TreeNodePropertyIndex::UUID).toString();
-        auto item = Manager::getIns().itemMapFind(uuid);
+        auto item = ItemManager::getIns().itemMapFind(uuid);
         if (type == "Layer") {
         } else if (type == "Group" ) {
         } else if (type == "Item" ) {
@@ -152,7 +176,7 @@ void EditController::onTreeViewModelSelectionChanged(
         }
         QString type = model->nodeProperty(idx, TreeNodePropertyIndex::Type).toString();
         UUID uuid = model->nodeProperty(idx, TreeNodePropertyIndex::UUID).toString();
-        auto item = Manager::getIns().itemMapFind(uuid);
+        auto item = ItemManager::getIns().itemMapFind(uuid);
         if (type == "Item" ) {
             item->setSelected(false);
         } else if (type == "Signal") {
@@ -169,12 +193,16 @@ void EditController::onTreeViewModelSelectionChanged(
 
 void EditController::onGraphicsItemSelectedHasChanged(UUID uuid, bool selected) {
     // GraphicsItem
-    auto item = Manager::getIns().itemMapFind(uuid);
+    auto item = ItemManager::getIns().itemMapFind(uuid);
     // TreeViewModel
-    auto treeView = UiManager::getIns().UI()->treeView;
+    auto treeView = UiManager::getIns(). treeView;
     TreeModel *model = qobject_cast < TreeModel * > (treeView->model());
     QModelIndex index = model->getIndex(uuid);
-    Q_ASSERT(index.isValid());
+    // Q_ASSERT(index.isValid());
+    if (!index.isValid()) {
+        WARN_MSG("index invalid");
+        return;
+    }
     //
     if (selected) {
         // 设置treeview中选中
@@ -183,6 +211,8 @@ void EditController::onGraphicsItemSelectedHasChanged(UUID uuid, bool selected) 
         treeView->expandToIndex(index);
         // 设置curEditItemGroup,添加item
         this->m_currentEditItemGroup.push_back(item);
+        // 设置动画
+        item->setSelectedAnimation (true);
     } else {
         // 设置treeview中取消选中
         treeView->selectionModel()->select(index,
@@ -196,6 +226,8 @@ void EditController::onGraphicsItemSelectedHasChanged(UUID uuid, bool selected) 
             return ptr == item;
         });
         this->m_currentEditItemGroup.erase(it, this->m_currentEditItemGroup.end());
+        // 设置动画
+        item->setSelectedAnimation (false);
     }
     //
     this->updateTabWidget();
@@ -204,10 +236,10 @@ void EditController::onGraphicsItemSelectedHasChanged(UUID uuid, bool selected) 
 }
 
 void EditController::onTreeViewModelSelectAllItemsInGroup() {
-    auto *treeView = UiManager::getIns().UI()->treeView;
+    auto *treeView = UiManager::getIns(). treeView;
     TreeModel *model = qobject_cast < TreeModel * > (treeView->model());
     const auto nodeIndexList
-        = UiManager::getIns().UI()->treeView->selectionModel()->selectedIndexes();
+        = UiManager::getIns(). treeView->selectionModel()->selectedIndexes();
     if (nodeIndexList.size() > 1) {
         return;
     }
@@ -224,13 +256,13 @@ void EditController::onTreeViewModelSelectAllItemsInGroup() {
 }
 
 void EditController::onTreeViewModelAddGroup() {
-    TreeModel *model = qobject_cast < TreeModel * > (UiManager::getIns().UI()->treeView->model());
+    TreeModel *model = qobject_cast < TreeModel * > (UiManager::getIns(). treeView->model());
     // 提取选中的节点列表
     const auto nodeIndexList
-        = UiManager::getIns().UI()->treeView->selectionModel()->selectedIndexes();
+        = UiManager::getIns(). treeView->selectionModel()->selectedIndexes();
     auto mimeList = model->mimeData(nodeIndexList);
     // //在目标处创建group节点
-    QModelIndex targetIndex = UiManager::getIns().UI()->treeView->selectionModel()->currentIndex();
+    QModelIndex targetIndex = UiManager::getIns(). treeView->selectionModel()->currentIndex();
     // DEBUG_VAR(model->getNode(targetIndex)->property(TreeNodePropertyIndex::Type));
     if (!model->insertRows(targetIndex.row() + 1, 1, targetIndex.parent())) {
         return;
@@ -238,7 +270,7 @@ void EditController::onTreeViewModelAddGroup() {
     const QModelIndex groupIndex = model->index(targetIndex.row() + 1, 0, targetIndex.parent());
     QString name = "Group";
     QString type = "Group";
-    Manager::getIns().addItem(name, type, groupIndex);
+    ItemManager::getIns().addItem(name, type, groupIndex);
     // 把节点列表移动到group节点下
     model->dropMimeData(mimeList, Qt::MoveAction, 0, 0, groupIndex);
     // 最后再把之前的节点删除; 一定不能先删除, 不然会影响到插入;
@@ -251,14 +283,12 @@ void EditController::onTreeViewModelAddGroup() {
 }
 
 void EditController::onTreeViewModelDeleteGroup() {
-    TreeModel *model = qobject_cast < TreeModel * > (UiManager::getIns().UI()->treeView->model());
+    TreeModel *model = qobject_cast < TreeModel * > (UiManager::getIns(). treeView->model());
     // 提取选中的节点
     const auto groupIndex
-        = UiManager::getIns().UI()->treeView->selectionModel()->selectedIndexes()[0];
+        = UiManager::getIns(). treeView->selectionModel()->selectedIndexes()[0];
     auto groupNode = model->getNode(groupIndex);
     auto groupUuid = groupNode->property(TreeNodePropertyIndex::UUID).toString();
-    Manager::getIns().deleteItem(groupUuid);
+    ItemManager::getIns().deleteItem(groupUuid);
 }
-EditController &EditController::getIns() {
-    return ins;
-}
+

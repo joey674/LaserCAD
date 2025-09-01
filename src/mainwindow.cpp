@@ -16,51 +16,46 @@
 // #include "utils.h"
 #include "logger.h"
 // #include "titlebar.h"
+#include <QFileDialog>
+#include <QMessageBox>
+#include <QStatusBar>
 #include <QThread>
-#include "colordelegate.h"
+#include <QToolButton>
 #include "drawcontroller.h"
 #include "editcontroller.h"
 #include "keyboardmanager.h"
 #include "laserworker.h"
-#include "manager.h"
+#include "itemmanager.h"
 #include "projectmanager.h"
 #include "scenecontroller.h"
-#include "tablemodel.h"
 #include "treemodel.h"
 #include "uimanager.h"
 #include <polyline.hpp>
-#include <QFileDialog>
+#include <QInputDialog>
+#include "hardwarecontroller.h"
 
 void MainWindow::onDrawTestLineButtonClicked() {
-    DEBUG_MSG("test button clicked");
-    // TreeModel *model = qobject_cast<TreeModel *>(UiManager::getIns().UI()->treeView->model());
-    // model->saveTreeToJson("../../cache/");
-    // model->loadTreeFromJson("../../cache/tree_20250509_222559.json");
-    ProjectManager::getIns().createProject();
+
 }
 
 ///
 /// \brief MainWindow::MainWindow
-/// \param parent
 ///
 MainWindow::MainWindow(QWidget *parent): QMainWindow(parent) {
-    auto ui = std::make_shared < Ui::MainWindow > ();
-    ui->setupUi(this);
-    UiManager::getIns().setUI(std::move(ui));
-    showMaximized();
+    QWidget *container = new QWidget(this);
+    UiManager::getIns().initLayout(container);
+    this->setCentralWidget(container);
     //
     initGraphicsView();
     initTreeViewModel();
     initTabWidget();
-    initLaserWorker();
     //
     initProjectButton();
     initDrawToolButton();
     initEditToolButton();
     initLayerButton();
     initSignalButton();
-    initHardWareButton();
-    // initTableViewModel();
+    //
     initTitleBar();
     initStatusBar();
 }
@@ -70,44 +65,36 @@ MainWindow::~MainWindow() {
     // delete UiManager::getIns().UI();
 }
 
-void MainWindow::initTitleBar() {
-    // this->setWindowFlags(Qt::FramelessWindowHint | Qt::WindowMinimizeButtonHint);
-    // setAttribute(Qt::WA_TranslucentBackground);
-    // setAttribute(Qt::WA_DeleteOnClose);
-    // this->titleBar = new TitleBar(this);
-    // this->titleBar->move(0, 0);
-    // connect(m_titleBar, SIGNAL(signalButtonMinClicked()), this, SLOT(onButtonMinClicked()));
-    // connect(m_titleBar, SIGNAL(signalButtonRestoreClicked()), this, SLOT(onButtonRestoreClicked()));
-    // connect(m_titleBar, SIGNAL(signalButtonMaxClicked()), this, SLOT(onButtonMaxClicked()));
-    // connect(m_titleBar, SIGNAL(signalButtonCloseClicked()), this, SLOT(onButtonCloseClicked()));
-}
-
 void MainWindow::initGraphicsView() {
     //
     ProjectManager::getIns().newGraphicsView();
+    auto *view = UiManager::getIns().graphicsView;
+    // 设置整个view的正方向是右上
+    QTransform transform;
+    transform.scale(6, -6);
+    view->setTransform(transform);
     // 连接组件信号
-    connect(UiManager::getIns().UI()->graphicsView,
+    connect(view,
             SIGNAL(mouseMoved(QPoint)),
             this,
             SLOT(onGraphicsviewMouseMoved(QPoint)));
-    connect(UiManager::getIns().UI()->graphicsView, SIGNAL(mouseLeftPressed(QPoint)),
+    connect(view, SIGNAL(mouseLeftPressed(QPoint)),
             this, SLOT(onGraphicsviewMouseLeftPressed(QPoint)));
-    connect(UiManager::getIns().UI()->graphicsView, SIGNAL(mouseRightPressed(QPoint)),
+    connect(view, SIGNAL(mouseRightPressed(QPoint)),
             this, SLOT(onGraphicsviewMouseRightPressed(QPoint)));
-    connect(UiManager::getIns().UI()->graphicsView, SIGNAL(mouseLeftReleased(QPoint)),
+    connect(view, SIGNAL(mouseLeftReleased(QPoint)),
             this, SLOT(onGraphicsviewMouseLeftReleased(QPoint)));
-    connect(UiManager::getIns().UI()->graphicsView, SIGNAL(mouseRightReleased(QPoint)),
+    connect(view, SIGNAL(mouseRightReleased(QPoint)),
             this, SLOT(onGraphicsviewMouseRightReleased(QPoint)));
-    connect(UiManager::getIns().UI()->graphicsView, SIGNAL(mouseDoubleClicked(QPoint)),
+    connect(view, SIGNAL(mouseDoubleClicked(QPoint)),
             this, SLOT(onGraphicsviewMouseRightDoubleClicked(QPoint)));
-    connect(UiManager::getIns().UI()->graphicsView, SIGNAL(mouseWheelTriggered(QWheelEvent*)),
+    connect(view, SIGNAL(mouseWheelTriggered(QWheelEvent*)),
             this, SLOT(onGraphicsviewMouseWheelTriggered(QWheelEvent*)));
 }
 
 void MainWindow::initTreeViewModel() {
     ProjectManager::getIns().newTreeViewModel();
-    // 连接组件信号
-    auto *view = UiManager::getIns().UI()->treeView;
+    auto *view = UiManager::getIns(). treeView;
     //  contextmenu
     view->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(view,
@@ -127,447 +114,204 @@ void MainWindow::initTreeViewModel() {
     });
 }
 
+void MainWindow::initTabWidget() {
+    //编辑tab
+    auto *editTabWidget = UiManager::getIns().editTabWidget;
+    connect(editTabWidget->tabBar(), &QTabBar::tabBarClicked, this, [=](int index) {
+        EditController::getIns().setTabIndex(index);
+    });
+}
+
 void MainWindow::initDrawToolButton() {
-    QString buttonStyle = buttonStyle1;
-    // 绘制工具
-    QToolButton *drawPolylineButton = UiManager::getIns().UI()->drawPolylineButton;
-    drawPolylineButton->setIcon(QIcon(":/button/drawPolylineButton.svg"));
-    drawPolylineButton->setIconSize(QSize(30, 30));
-    drawPolylineButton->setStyleSheet(buttonStyle);
-    drawPolylineButton->setCheckable(true);
-    drawPolylineButton->setAutoExclusive(false);
-    drawPolylineButton->setToolTip(drawPolylineButtonToolTip);
-    UiManager::getIns().registerDrawButton(drawPolylineButton);
+    QToolButton *drawPolylineButton = UiManager::getIns(). drawPolylineButton;
     connect(drawPolylineButton, &QToolButton::clicked, this, &MainWindow::onDrawPolylineButtonClicked);
     //
-    QToolButton *drawLineButton = UiManager::getIns().UI()->drawLineButton;
-    drawLineButton->setIcon(QIcon(":/button/drawLineButton.svg"));
-    drawLineButton->setIconSize(QSize(30, 30));
-    drawLineButton->setStyleSheet(buttonStyle);
-    drawLineButton->setCheckable(true);
-    drawLineButton->setAutoExclusive(false);
-    drawLineButton->setToolTip(drawLineButtonToolTip);
-    UiManager::getIns().registerDrawButton(drawLineButton);
+    QToolButton *drawLineButton = UiManager::getIns(). drawLineButton;
     connect(drawLineButton, &QToolButton::clicked, this, &MainWindow::onDrawLineButtonClicked);
     //
-    QToolButton *drawArcButton = UiManager::getIns().UI()->drawArcButton;
-    drawArcButton->setIcon(QIcon(":/button/drawArcButton.svg"));
-    drawArcButton->setIconSize(QSize(30, 30));
-    drawArcButton->setStyleSheet(buttonStyle);
-    drawArcButton->setCheckable(true);
-    drawArcButton->setAutoExclusive(false);
-    drawArcButton->setToolTip(drawArcButtonToolTip);
-    UiManager::getIns().registerDrawButton(drawArcButton);
+    QToolButton *drawArcButton = UiManager::getIns(). drawArcButton;
     connect(drawArcButton, &QToolButton::clicked, this, &MainWindow::onDrawArcButtonClicked);
     //
-    QToolButton *drawPointButton = UiManager::getIns().UI()->drawPointButton;
-    drawPointButton->setIcon(QIcon(":/button/drawPointButton.svg"));
-    drawPointButton->setIconSize(QSize(30, 30));
-    drawPointButton->setStyleSheet(buttonStyle);
-    drawPointButton->setCheckable(true);
-    drawPointButton->setAutoExclusive(false);
-    UiManager::getIns().registerDrawButton(drawPointButton);
+    QToolButton *drawPointButton = UiManager::getIns(). drawPointButton;
     connect(drawPointButton, &QToolButton::clicked, this, &MainWindow::onDrawPointButtonClicked);
     //
-    QToolButton *drawCircleButton = UiManager::getIns().UI()->drawCircleButton;
-    drawCircleButton->setIcon(QIcon(":/button/drawCircleButton.svg"));
-    drawCircleButton->setIconSize(QSize(30, 30));
-    drawCircleButton->setStyleSheet(buttonStyle);
-    drawCircleButton->setCheckable(true);
-    drawCircleButton->setAutoExclusive(false);
-    drawCircleButton->setToolTip(drawCircleButtonToolTip);
-    UiManager::getIns().registerDrawButton(drawCircleButton);
+    QToolButton *drawCircleButton = UiManager::getIns(). drawCircleButton;
     connect(drawCircleButton, &QToolButton::clicked, this, &MainWindow::onDrawCircleButtonClicked);
     //
-    QToolButton *drawEllipseButton = UiManager::getIns().UI()->drawEllipseButton;
-    drawEllipseButton->setIcon(QIcon(":/button/drawEllipseButton.svg"));
-    drawEllipseButton->setIconSize(QSize(30, 30));
-    drawEllipseButton->setStyleSheet(buttonStyle);
-    drawEllipseButton->setCheckable(true);
-    drawEllipseButton->setAutoExclusive(false);
-    drawEllipseButton->setToolTip(drawEllipseButtonToolTip);
-    UiManager::getIns().registerDrawButton(drawEllipseButton);
+    QToolButton *drawEllipseButton = UiManager::getIns(). drawEllipseButton;
     connect(drawEllipseButton, &QToolButton::clicked, this, &MainWindow::onDrawEllipseButtonClicked);
     //
-    QToolButton *drawRectButton = UiManager::getIns().UI()->drawRectButton;
-    drawRectButton->setIcon(QIcon(":/button/drawRectButton.svg"));
-    drawRectButton->setIconSize(QSize(30, 30));
-    drawRectButton->setStyleSheet(buttonStyle);
-    drawRectButton->setCheckable(true);
-    drawRectButton->setAutoExclusive(false);
-    drawRectButton->setToolTip(drawRectButtonToolTip);
-    UiManager::getIns().registerDrawButton(drawRectButton);
+    QToolButton *drawRectButton = UiManager::getIns(). drawRectButton;
     connect(drawRectButton, &QToolButton::clicked, this, &MainWindow::onDrawRectButtonClicked);
     //
-    QToolButton *drawPolygonButton = UiManager::getIns().UI()->drawPolygonButton;
-    drawPolygonButton->setIcon(QIcon(":/button/drawPolygonButton.svg"));
-    drawPolygonButton->setIconSize(QSize(30, 30));
-    drawPolygonButton->setStyleSheet(buttonStyle);
-    drawPolygonButton->setCheckable(true);
-    drawPolygonButton->setAutoExclusive(false);
-    drawPolygonButton->setToolTip(drawPolygonButtonToolTip);
-    UiManager::getIns().registerDrawButton(drawPolygonButton);
+    QToolButton *drawPolygonButton = UiManager::getIns(). drawPolygonButton;
     connect(drawPolygonButton, &QToolButton::clicked, this, &MainWindow::onDrawPolygonButtonClicked);
     //
-    QToolButton *drawSpiralButton = UiManager::getIns().UI()->drawSpiralButton;
-    drawSpiralButton->setIcon(QIcon(":/button/drawSpiralButton.svg"));
-    drawSpiralButton->setIconSize(QSize(30, 30));
-    drawSpiralButton->setStyleSheet(buttonStyle);
-    drawSpiralButton->setCheckable(true);
-    drawSpiralButton->setAutoExclusive(false);
-    drawSpiralButton->setToolTip(drawSpiralButtonToolTip);
-    UiManager::getIns().registerDrawButton(drawSpiralButton);
+    QToolButton *drawSpiralButton = UiManager::getIns(). drawSpiralButton;
     connect(drawSpiralButton, &QToolButton::clicked, this, &MainWindow::onDrawSpiralButtonClicked);
 }
 
 void MainWindow::initEditToolButton() {
-    QString buttonStyle = buttonStyle1;
-    //
-    QToolButton *editButton = UiManager::getIns().UI()->editButton;
-    editButton->setIcon(QIcon(":/button/editButton.svg"));
-    editButton->setIconSize(QSize(30, 30));
-    editButton->setStyleSheet(buttonStyle);
-    editButton->setCheckable(true);
-    editButton->setAutoExclusive(false);
-    editButton->setToolTip("编辑模式");
-    UiManager::getIns().registerToolButton(editButton);
+    QToolButton *editButton = UiManager::getIns(). editButton;
     connect(editButton, &QToolButton::clicked, this, &MainWindow::onEditButtonClicked);
     //
-    QToolButton *dragSceneButton = UiManager::getIns().UI()->dragSceneButton;
-    dragSceneButton->setIcon(QIcon(":/button/dragSceneButton.svg"));
-    dragSceneButton->setIconSize(QSize(30, 30));
-    dragSceneButton->setStyleSheet(buttonStyle);
-    dragSceneButton->setCheckable(true);
-    dragSceneButton->setAutoExclusive(false);
-    dragSceneButton->setToolTip("拖动画布；左键拖拽");
-    UiManager::getIns().registerToolButton(dragSceneButton);
+    QToolButton *dragSceneButton = UiManager::getIns(). dragSceneButton;
     connect(dragSceneButton, &QToolButton::clicked, this, &MainWindow::onDragSceneButtonClicked);
     //
-    QToolButton *deleteButton = UiManager::getIns().UI()->deleteButton;
-    deleteButton->setIcon(QIcon(":/button/deleteButton.svg"));
-    deleteButton->setIconSize(QSize(30, 30));
-    deleteButton->setStyleSheet(buttonStyle);
-    deleteButton->setCheckable(true);
-    deleteButton->setAutoExclusive(false);
-    deleteButton->setToolTip("删除对象");
-    UiManager::getIns().registerToolButton(deleteButton);
+    QToolButton *deleteButton = UiManager::getIns(). deleteButton;
     connect(deleteButton, &QToolButton::clicked, this, &MainWindow::onDeleteButtonClicked);
     //
-    QToolButton *drawTestLineButton = UiManager::getIns().UI()->drawTestLineButton;
-    drawTestLineButton->setIcon(QIcon(":/button/drawTestLineButton.svg"));
-    drawTestLineButton->setIconSize(QSize(30, 30));
-    drawTestLineButton->setStyleSheet(buttonStyle);
-    drawTestLineButton->setCheckable(true);
-    drawTestLineButton->setAutoExclusive(false);
-    drawTestLineButton->setToolTip("测试按钮");
-    UiManager::getIns().registerToolButton(drawTestLineButton);
+    QToolButton *drawTestLineButton = UiManager::getIns(). drawTestLineButton;
     connect(drawTestLineButton, &QToolButton::clicked, this, &MainWindow::onDrawTestLineButtonClicked);
     //
-    QToolButton *centerButton = UiManager::getIns().UI()->centerButton;
-    centerButton->setIcon(QIcon(":/button/centerButton.svg"));
-    centerButton->setIconSize(QSize(30, 30));
-    centerButton->setStyleSheet(buttonStyle);
-    centerButton->setCheckable(true);
-    centerButton->setAutoExclusive(false);
-    centerButton->setToolTip("移动对象到中心点");
-    UiManager::getIns().registerToolButton(centerButton);
+    QToolButton *centerButton = UiManager::getIns(). centerButton;
     connect(centerButton, &QToolButton::clicked, this, &MainWindow::onCenterButtonClicked);
     //
-    QToolButton *redoButton = UiManager::getIns().UI()->redoButton;
-    redoButton->setIcon(QIcon(":/button/redoButton.svg"));
-    redoButton->setIconSize(QSize(30, 30));
-    redoButton->setStyleSheet(buttonStyle);
-    redoButton->setCheckable(true);
-    redoButton->setAutoExclusive(false);
-    redoButton->setToolTip("移动对象到中心点");
-    UiManager::getIns().registerToolButton(redoButton);
-    connect(redoButton, &QToolButton::clicked, this, &MainWindow::onRedoButtonClicked);
+    // QToolButton *redoButton = UiManager::getIns(). redoButton;
+    // connect(redoButton, &QToolButton::clicked, this, &MainWindow::onRedoButtonClicked);
     //
-    QToolButton *undoButton = UiManager::getIns().UI()->undoButton;
-    undoButton->setIcon(QIcon(":/button/undoButton.svg"));
-    undoButton->setIconSize(QSize(30, 30));
-    undoButton->setStyleSheet(buttonStyle);
-    undoButton->setCheckable(true);
-    undoButton->setAutoExclusive(false);
-    undoButton->setToolTip("移动对象到中心点");
-    UiManager::getIns().registerToolButton(undoButton);
-    connect(undoButton, &QToolButton::clicked, this, &MainWindow::onUndoButtonClicked);
+    // QToolButton *undoButton = UiManager::getIns(). undoButton;
+    // connect(undoButton, &QToolButton::clicked, this, &MainWindow::onUndoButtonClicked);
     //
-    QToolButton *breakCopiedItemButton = UiManager::getIns().UI()->breakCopiedItemButton;
-    breakCopiedItemButton->setIcon(QIcon(":/button/breakCopiedItemButton.png"));
-    breakCopiedItemButton->setIconSize(QSize(30, 30));
-    breakCopiedItemButton->setStyleSheet(buttonStyle);
-    breakCopiedItemButton->setCheckable(true);
-    breakCopiedItemButton->setAutoExclusive(false);
-    breakCopiedItemButton->setToolTip("打散复制对象组");
-    UiManager::getIns().registerToolButton(breakCopiedItemButton);
+    QToolButton *breakCopiedItemButton = UiManager::getIns(). breakCopiedItemButton;
     connect(breakCopiedItemButton, &QToolButton::clicked,
             this, &MainWindow::onBreakCopiedItemButtonClicked);
     //
-    QToolButton *breakOffsetItemButton = UiManager::getIns().UI()->breakOffsetItemButton;
-    breakOffsetItemButton->setIcon(QIcon(":/button/breakOffsetItemButton.png"));
-    breakOffsetItemButton->setIconSize(QSize(30, 30));
-    breakOffsetItemButton->setStyleSheet(buttonStyle);
-    breakOffsetItemButton->setCheckable(true);
-    breakOffsetItemButton->setAutoExclusive(false);
-    breakOffsetItemButton->setToolTip("打散offset");
-    UiManager::getIns().registerToolButton(breakOffsetItemButton);
-    connect(breakOffsetItemButton, &QToolButton::clicked,
-            this, &MainWindow::onBreakOffsetItemButtonClicked);
+    QToolButton *breakContourFillItemButton = UiManager::getIns(). breakContourFillItemButton;
+    connect(breakContourFillItemButton, &QToolButton::clicked,
+            this, &MainWindow::onBreakContourFillItemButtonClicked);
+    //
+    QToolButton *breakHatchFillItemButton = UiManager::getIns(). breakHatchFillItemButton;
+    connect(breakHatchFillItemButton, &QToolButton::clicked,
+            this, &MainWindow::onBreakHatchFillItemButtonClicked);
     /// 粘贴 复制 剪切
     ///
     ///
-    QToolButton *cutButton = UiManager::getIns().UI()->cutButton;
-    cutButton->setIcon(QIcon(":/button/cutButton.png"));
-    cutButton->setIconSize(QSize(30, 30));
-    cutButton->setStyleSheet(buttonStyle);
-    cutButton->setCheckable(true);
-    cutButton->setAutoExclusive(false);
-    cutButton->setToolTip("");
-    UiManager::getIns().registerToolButton(cutButton);
+    QToolButton *cutButton = UiManager::getIns(). cutButton;
     connect(cutButton, &QToolButton::clicked,
             this, &MainWindow::onCutButtonClicked);
     //
-    QToolButton *copyButton = UiManager::getIns().UI()->copyButton;
-    copyButton->setIcon(QIcon(":/button/copyButton.png"));
-    copyButton->setIconSize(QSize(30, 30));
-    copyButton->setStyleSheet(buttonStyle);
-    copyButton->setCheckable(true);
-    copyButton->setAutoExclusive(false);
-    copyButton->setToolTip("");
-    UiManager::getIns().registerToolButton(copyButton);
+    QToolButton *copyButton = UiManager::getIns(). copyButton;
     connect(copyButton, &QToolButton::clicked,
             this, &MainWindow::onCopyButtonClicked);
     //
-    QToolButton *pasteButton = UiManager::getIns().UI()->pasteButton;
-    pasteButton->setIcon(QIcon(":/button/pasteButton.png"));
-    pasteButton->setIconSize(QSize(30, 30));
-    pasteButton->setStyleSheet(buttonStyle);
-    pasteButton->setCheckable(true);
-    pasteButton->setAutoExclusive(false);
-    pasteButton->setToolTip("");
-    UiManager::getIns().registerToolButton(pasteButton);
+    QToolButton *pasteButton = UiManager::getIns(). pasteButton;
     connect(pasteButton, &QToolButton::clicked,
             this, &MainWindow::onPasteButtonClicked);
     //
+    QToolButton *combineButton = UiManager::getIns().combineButton;
+    connect(combineButton, &QToolButton::clicked, this, &MainWindow::onCombineButtonClicked);
     //
-    QToolButton *mirrorHorizontalButton = UiManager::getIns().UI()->mirrorHorizontalButton;
-    mirrorHorizontalButton->setIcon(QIcon(":/button/mirrorHorizontalButton.png"));
-    mirrorHorizontalButton->setIconSize(QSize(30, 30));
-    mirrorHorizontalButton->setStyleSheet(buttonStyle);
-    mirrorHorizontalButton->setCheckable(true);
-    mirrorHorizontalButton->setAutoExclusive(false);
-    mirrorHorizontalButton->setToolTip("");
-    UiManager::getIns().registerToolButton(mirrorHorizontalButton);
+    QToolButton *breakButton = UiManager::getIns().breakButton;
+    connect(breakButton, &QToolButton::clicked, this, &MainWindow::onBreakButtonClicked);
+    //
+    //
+    QToolButton *mirrorHorizontalButton = UiManager::getIns(). mirrorHorizontalButton;
     connect(mirrorHorizontalButton, &QToolButton::clicked,
             this, &MainWindow::onMirrorHorizontalButtonClicked);
     //
-    QToolButton *mirrorVerticalButton = UiManager::getIns().UI()->mirrorVerticalButton;
-    mirrorVerticalButton->setIcon(QIcon(":/button/mirrorVerticalButton.png"));
-    mirrorVerticalButton->setIconSize(QSize(30, 30));
-    mirrorVerticalButton->setStyleSheet(buttonStyle);
-    mirrorVerticalButton->setCheckable(true);
-    mirrorVerticalButton->setAutoExclusive(false);
-    mirrorVerticalButton->setToolTip("");
-    UiManager::getIns().registerToolButton(mirrorVerticalButton);
+    QToolButton *mirrorVerticalButton = UiManager::getIns(). mirrorVerticalButton;
     connect(mirrorVerticalButton, &QToolButton::clicked,
             this, &MainWindow::onMirrorVerticalButtonClicked);
 }
 
 void MainWindow::initLayerButton() {
-    auto buttonStyle = buttonStyle1;
-    //
-    QToolButton *addLayerButton = UiManager::getIns().UI()->addLayerButton;
-    addLayerButton->setIcon(QIcon(":/button/addLayerButton.png"));
-    addLayerButton->setIconSize(QSize(30, 30));
-    addLayerButton->setStyleSheet(buttonStyle);
-    addLayerButton->setCheckable(false);
-    addLayerButton->setToolTip("");
-    UiManager::getIns().registerToolButton(addLayerButton);
+    QToolButton *addLayerButton = UiManager::getIns(). addLayerButton;
     connect(addLayerButton, &QToolButton::clicked,
             this, &MainWindow::onAddLayerButtonClicked);
     //
-    QToolButton *deleteLayerButton = UiManager::getIns().UI()->deleteLayerButton;
-    deleteLayerButton->setIcon(QIcon(":/button/deleteLayerButton.png"));
-    deleteLayerButton->setIconSize(QSize(30, 30));
-    deleteLayerButton->setStyleSheet(buttonStyle);
-    deleteLayerButton->setCheckable(false);
-    deleteLayerButton->setToolTip("");
-    UiManager::getIns().registerToolButton(deleteLayerButton);
+    QToolButton *deleteLayerButton = UiManager::getIns(). deleteLayerButton;
     connect(deleteLayerButton, &QToolButton::clicked,
             this, &MainWindow::onDeleteLayerButtonClicked);
     //
-    // QToolButton *setLayerColorButton = UiManager::getIns().UI()->setLayerColorButton;
-    // setLayerColorButton->setIcon(QIcon(":/button/setLayerColorButton.png"));
-    // setLayerColorButton->setIconSize(QSize(30, 30));
-    // setLayerColorButton->setStyleSheet(buttonStyle);
-    // setLayerColorButton->setCheckable(false);
-    // setLayerColorButton->setToolTip("");
-    // UiManager::getIns().registerToolButton(setLayerColorButton);
-    // connect(breakOffsetItemButton, &QToolButton::clicked,
-    //         this, &MainWindow::onBreakOffsetItemButtonClicked);
+    // QToolButton *setLayerColorButton = UiManager::getIns(). setLayerColorButton;
+    // connect(breakContourFillItemButton, &QToolButton::clicked,
+    //         this, &MainWindow::onBreakContourFillItemButtonClicked);
     //
 }
 
 void MainWindow::initSignalButton() {
-    QString buttonStyle = buttonStyle1;
-    QToolButton *digitalInButton = UiManager::getIns().UI()->digitalInButton;
-    digitalInButton->setIcon(QIcon(":/button/digitalInButton.png"));
-    digitalInButton->setIconSize(QSize(30, 30));
-    digitalInButton->setStyleSheet(buttonStyle);
-    digitalInButton->setCheckable(true);
-    digitalInButton->setAutoExclusive(false);
-    digitalInButton->setToolTip("");
-    UiManager::getIns().registerToolButton(digitalInButton);
+    QToolButton *digitalInButton = UiManager::getIns(). digitalInButton;
     connect(digitalInButton,
             &QToolButton::clicked,
             this,
             &MainWindow::onDigitalInButtonClicked);
     //
-    QToolButton *digitalOutButton = UiManager::getIns().UI()->digitalOutButton;
-    digitalOutButton->setIcon(QIcon(":/button/digitalOutButton.png"));
-    digitalOutButton->setIconSize(QSize(30, 30));
-    digitalOutButton->setStyleSheet(buttonStyle);
-    digitalOutButton->setCheckable(true);
-    digitalOutButton->setAutoExclusive(false);
-    digitalOutButton->setToolTip("");
-    UiManager::getIns().registerToolButton(digitalOutButton);
+    QToolButton *digitalOutButton = UiManager::getIns(). digitalOutButton;
     connect(digitalOutButton,
             &QToolButton::clicked,
             this,
             &MainWindow::onDigitalOutButtonClicked);
     //
-    QToolButton *doPauseButton = UiManager::getIns().UI()->doPauseButton;
-    doPauseButton->setIcon(QIcon(":/button/doPauseButton.png"));
-    doPauseButton->setIconSize(QSize(30, 30));
-    doPauseButton->setStyleSheet(buttonStyle);
-    doPauseButton->setCheckable(true);
-    doPauseButton->setAutoExclusive(false);
-    doPauseButton->setToolTip("");
-    UiManager::getIns().registerToolButton(doPauseButton);
+    QToolButton *doPauseButton = UiManager::getIns(). doPauseButton;
     connect(doPauseButton,
             &QToolButton::clicked,
             this,
             &MainWindow::onDoPauseButtonClicked);
     //
-    QToolButton *delayTimeButton = UiManager::getIns().UI()->delayTimeButton;
-    delayTimeButton->setIcon(QIcon(":/button/delayTimeButton.png"));
-    delayTimeButton->setIconSize(QSize(30, 30));
-    delayTimeButton->setStyleSheet(buttonStyle);
-    delayTimeButton->setCheckable(true);
-    delayTimeButton->setAutoExclusive(false);
-    delayTimeButton->setToolTip("");
-    UiManager::getIns().registerToolButton(delayTimeButton);
+    QToolButton *delayTimeButton = UiManager::getIns(). delayTimeButton;
     connect(delayTimeButton,
             &QToolButton::clicked,
             this,
             &MainWindow::onDelayTimeButtonClicked);
     //
-    QToolButton *motionButton = UiManager::getIns().UI()->motionButton;
-    motionButton->setIcon(QIcon(":/button/motionButton.png"));
-    motionButton->setIconSize(QSize(30, 30));
-    motionButton->setStyleSheet(buttonStyle);
-    motionButton->setCheckable(true);
-    motionButton->setAutoExclusive(false);
-    motionButton->setToolTip("");
-    UiManager::getIns().registerToolButton(motionButton);
+    QToolButton *motionButton = UiManager::getIns(). motionButton;
     connect(motionButton,
             &QToolButton::clicked,
             this,
             &MainWindow::onMotionButtonClicked);
     //
-    QToolButton *loopButton = UiManager::getIns().UI()->loopButton;
-    loopButton->setIcon(QIcon(":/button/loopButton.png"));
-    loopButton->setIconSize(QSize(30, 30));
-    loopButton->setStyleSheet(buttonStyle);
-    loopButton->setCheckable(true);
-    loopButton->setAutoExclusive(false);
-    loopButton->setToolTip("");
-    UiManager::getIns().registerToolButton(loopButton);
+    QToolButton *loopButton = UiManager::getIns(). loopButton;
     connect(loopButton,
             &QToolButton::clicked,
             this,
             &MainWindow::onLoopButtonClicked);
 }
 
-void MainWindow::initHardWareButton() {
-    //
-    QToolButton *markButton = UiManager::getIns().UI()->markButton;
-    markButton->setIcon(QIcon(":/button/markButton.png"));
-    markButton->setIconSize(QSize(30, 30));
-    markButton->setStyleSheet(buttonStyle1);
-    markButton->setCheckable(false);
-    markButton->setAutoExclusive(false);
-    markButton->setToolTip("");
-    connect(markButton,
-            &QToolButton::clicked,
-            this,
-            &MainWindow::onMarkButtonClicked);
-}
-
 void MainWindow::initProjectButton() {
-    QString buttonStyle = buttonStyle1;
-    //
-    QToolButton *createProjectButton = UiManager::getIns().UI()->createProjectButton;
-    createProjectButton->setIcon(QIcon(":/button/createProjectButton.png"));
-    createProjectButton->setIconSize(QSize(30, 30));
-    createProjectButton->setStyleSheet(buttonStyle1);
-    createProjectButton->setCheckable(false);
-    createProjectButton->setAutoExclusive(false);
-    createProjectButton->setToolTip("");
+    QToolButton *createProjectButton = UiManager::getIns(). createProjectButton;
     connect(createProjectButton,
             &QToolButton::clicked,
             this,
             &MainWindow::onCreateProjectButtonClicked);
     //
     //
-    QToolButton *openProjectButton = UiManager::getIns().UI()->openProjectButton;
-    openProjectButton->setIcon(QIcon(":/button/openProjectButton.png"));
-    openProjectButton->setIconSize(QSize(30, 30));
-    openProjectButton->setStyleSheet(buttonStyle1);
-    openProjectButton->setCheckable(false);
-    openProjectButton->setAutoExclusive(false);
-    openProjectButton->setToolTip("");
+    QToolButton *openProjectButton = UiManager::getIns(). openProjectButton;
     connect(openProjectButton, &QToolButton::clicked, this, &MainWindow::onOpenProjectButtonClicked);
     //
     //
-    QToolButton *saveProjectButton = UiManager::getIns().UI()->saveProjectButton;
-    saveProjectButton->setIcon(QIcon(":/button/saveProjectButton.png"));
-    saveProjectButton->setIconSize(QSize(30, 30));
-    saveProjectButton->setStyleSheet(buttonStyle1);
-    saveProjectButton->setCheckable(false);
-    saveProjectButton->setAutoExclusive(false);
-    saveProjectButton->setToolTip("");
+    QToolButton *saveProjectButton = UiManager::getIns(). saveProjectButton;
     connect(saveProjectButton, &QToolButton::clicked, this, &MainWindow::onSaveProjectButtonClicked);
 }
 
 void MainWindow::initStatusBar() {
     this->labelMouseCoordinate = new QLabel("coordinate: ");
     this->labelMouseCoordinate->setMinimumWidth(150);
-    UiManager::getIns().UI()->statusBar->addWidget(this->labelMouseCoordinate);
+    // UiManager::getIns(). statusBar->addWidget(this->labelMouseCoordinate);
 }
 
 void MainWindow::initTableViewModel() {
     // auto *model = new TableModel(this);
-    // UiManager::getIns().UI()->tableView->setModel(model);
-    // UiManager::getIns().UI()->tableView->verticalHeader()->setVisible(false);
-    // UiManager::getIns().UI()->tableView->setAlternatingRowColors(true);
-    // UiManager::getIns().UI()->tableView->horizontalHeader()->setSectionResizeMode(QHeaderView::Fixed);
-    // UiManager::getIns().UI()->tableView->setColumnWidth(0, 190);
-    // UiManager::getIns().UI()->tableView->setColumnWidth(1, 190);
+    // UiManager::getIns(). tableView->setModel(model);
+    // UiManager::getIns(). tableView->verticalHeader()->setVisible(false);
+    // UiManager::getIns(). tableView->setAlternatingRowColors(true);
+    // UiManager::getIns(). tableView->horizontalHeader()->setSectionResizeMode(QHeaderView::Fixed);
+    // UiManager::getIns(). tableView->setColumnWidth(0, 190);
+    // UiManager::getIns(). tableView->setColumnWidth(1, 190);
 }
 
-void MainWindow::initTabWidget() {
-    UiManager::getIns().UI()->tabWidget->clearAllTabs();
+void MainWindow::initTitleBar() {
+    // this->setWindowFlags(Qt::FramelessWindowHint | Qt::WindowMinimizeButtonHint);
+    // setAttribute(Qt::WA_TranslucentBackground);
+    // setAttribute(Qt::WA_DeleteOnClose);
+    // this->titleBar = new TitleBar(this);
+    // this->titleBar->move(0, 0);
+    // connect(m_titleBar, SIGNAL(signalButtonMinClicked()), this, SLOT(onButtonMinClicked()));
+    // connect(m_titleBar, SIGNAL(signalButtonRestoreClicked()), this, SLOT(onButtonRestoreClicked()));
+    // connect(m_titleBar, SIGNAL(signalButtonMaxClicked()), this, SLOT(onButtonMaxClicked()));
+    // connect(m_titleBar, SIGNAL(signalButtonCloseClicked()), this, SLOT(onButtonCloseClicked()));
 }
 
-void MainWindow::initLaserWorker() {
-    LaserWorker* worker = new LaserWorker();
-    QThread* thread = new QThread();
-    worker->moveToThread(thread);
-    connect(thread, &QThread::started, worker, &LaserWorker::run);
-    thread->start();
-}
 
 ///
 /// \brief MainWindow::keyPressEvent
@@ -585,17 +329,14 @@ void MainWindow::keyReleaseEvent(QKeyEvent * event) {
 
 void MainWindow::resizeEvent(QResizeEvent *event) {
     QMainWindow::resizeEvent(event);
-    SceneController::getIns().setSceneScale(0.1, 0.1);
-    QTimer::singleShot(10, this, []() {
-        SceneController::getIns().setSceneScale(10, 10);
-    });
+    SceneController::getIns().setSceneToCenter();
 }
 
 ///
 /// \brief MainWindow::on_graphicsview_mouse_move_triggered
 ///
 void MainWindow::onGraphicsviewMouseMoved(QPoint pointCoordView) {
-    QPointF pointCoordscene = UiManager::getIns().UI()->graphicsView->mapToScene(pointCoordView);
+    QPointF pointCoordscene = UiManager::getIns(). graphicsView->mapToScene(pointCoordView);
     auto event = MouseEvent::MouseMove;
     // 显示坐标在statusbar里
     this->labelMouseCoordinate->setText(
@@ -608,13 +349,13 @@ void MainWindow::onGraphicsviewMouseMoved(QPoint pointCoordView) {
     // 禁止鼠标左右键同时拖拽
     // if (KeyboardManager::getIns().IsMouseLeftButtonHold == true && KeyboardManager::getIns().IsMouseRightButtonHold == true) {
     //     DrawController::getIns().resetTmpItemStatus();
-    //     auto allItems = Manager::getIns().getItemsByLayer(0);
+    //     auto allItems = ItemManager::getIns().getItemsByLayer(0);
     //     SceneController::getIns().scene->clearSelection();
     //     // 打断一下拖拽过程
     //     for (const auto& item : allItems) {
-    //         Manager::getIns().etItemMovable(item, false);
+    //         ItemManager::getIns().etItemMovable(item, false);
     //         QTimer::singleShot(10, this, [item]() {
-    //             Manager::getIns().etItemMovable(item, false);
+    //             ItemManager::getIns().etItemMovable(item, false);
     //         });
     //     }
     // }
@@ -684,7 +425,7 @@ void MainWindow::onGraphicsviewMouseLeftPressed(QPoint pointCoordView) {
     // INFO_MSG("LeftPress");
     KeyboardManager::getIns().IsMouseLeftButtonHold = true;
     auto event = MouseEvent::LeftPress;
-    QPointF pointCoordscene = UiManager::getIns().UI()->graphicsView->mapToScene(pointCoordView);
+    QPointF pointCoordscene = UiManager::getIns(). graphicsView->mapToScene(pointCoordView);
     switch (SceneController::getIns().m_currentOperationEvent) {
         case OperationEvent::DragScene: {
                 SceneController::getIns().dragScene(pointCoordView, event);
@@ -738,7 +479,7 @@ void MainWindow::onGraphicsviewMouseLeftPressed(QPoint pointCoordView) {
 void MainWindow::onGraphicsviewMouseRightPressed(QPoint pointCoordView) {
     KeyboardManager::getIns().IsMouseRightButtonHold = true;
     auto event = MouseEvent::RightPress;
-    QPointF pointCoordscene = UiManager::getIns().UI()->graphicsView->mapToScene(pointCoordView);
+    QPointF pointCoordscene = UiManager::getIns(). graphicsView->mapToScene(pointCoordView);
     switch (SceneController::getIns().m_currentOperationEvent) {
         case OperationEvent::DragScene: {
                 SceneController::getIns().dragScene(pointCoordView, event);
@@ -786,7 +527,7 @@ void MainWindow::onGraphicsviewMouseRightPressed(QPoint pointCoordView) {
 
 void MainWindow::onGraphicsviewMouseLeftReleased(QPoint pointCoordView) {
     KeyboardManager::getIns().IsMouseLeftButtonHold = false;
-    QPointF pointCoordscene = UiManager::getIns().UI()->graphicsView->mapToScene(pointCoordView);
+    QPointF pointCoordscene = UiManager::getIns(). graphicsView->mapToScene(pointCoordView);
     auto event = MouseEvent::LeftRelease;
     switch (SceneController::getIns().m_currentOperationEvent) {
         case OperationEvent::DragScene: {
@@ -836,7 +577,7 @@ void MainWindow::onGraphicsviewMouseLeftReleased(QPoint pointCoordView) {
 void MainWindow::onGraphicsviewMouseRightReleased(QPoint pointCoordView) {
     KeyboardManager::getIns().IsMouseRightButtonHold = false;
     auto event = MouseEvent::RightRelease;
-    QPointF pointCoordscene = UiManager::getIns().UI()->graphicsView->mapToScene(pointCoordView);
+    QPointF pointCoordscene = UiManager::getIns(). graphicsView->mapToScene(pointCoordView);
     switch (SceneController::getIns().m_currentOperationEvent) {
         case OperationEvent::DragScene: {
                 SceneController::getIns().dragScene(pointCoordView, event);
@@ -883,7 +624,7 @@ void MainWindow::onGraphicsviewMouseRightReleased(QPoint pointCoordView) {
 }
 
 void MainWindow::onGraphicsviewMouseRightDoubleClicked(QPoint pointCoordView) {
-    UiManager::getIns().UI()->editButton->setChecked(true);
+    UiManager::getIns(). editButton->setChecked(true);
     this->onEditButtonClicked();
 }
 
@@ -899,64 +640,64 @@ void MainWindow::onGraphicsviewMouseWheelTriggered(QWheelEvent * event) {
 /// \brief MainWindow::setDrawMode
 ///
 void MainWindow::setDrawMode() {
-    UiManager::getIns().UI()->graphicsView->viewport()->setCursor(Qt::CrossCursor);
+    UiManager::getIns(). graphicsView->viewport()->setCursor(Qt::CrossCursor);
     DrawController::getIns().resetTmpItemStatus();
-    UiManager::getIns().UI()->graphicsView->setDragMode(QGraphicsView::NoDrag);
+    UiManager::getIns(). graphicsView->setDragMode(QGraphicsView::NoDrag);
     UiManager::getIns().setAllDrawButtonChecked(false);
     UiManager::getIns().setAllToolButtonChecked(false);
 }
 
 void MainWindow::onDrawLineButtonClicked() {
     setDrawMode();
-    UiManager::getIns().UI()->drawLineButton->setChecked(true);
+    UiManager::getIns(). drawLineButton->setChecked(true);
     SceneController::getIns().m_currentOperationEvent = OperationEvent::DrawLine;
 }
 
 void MainWindow::onDrawCircleButtonClicked() {
     setDrawMode();
-    UiManager::getIns().UI()->drawCircleButton->setChecked(true);
+    UiManager::getIns(). drawCircleButton->setChecked(true);
     SceneController::getIns().m_currentOperationEvent = OperationEvent::DrawCircle;
 }
 
 void MainWindow::onDrawPolylineButtonClicked() {
     setDrawMode();
-    UiManager::getIns().UI()->drawPolylineButton->setChecked(true);
+    UiManager::getIns(). drawPolylineButton->setChecked(true);
     SceneController::getIns().m_currentOperationEvent = OperationEvent::DrawPolyline;
 }
 
 void MainWindow::onDrawArcButtonClicked() {
     setDrawMode();
-    UiManager::getIns().UI()->drawArcButton->setChecked(true);
+    UiManager::getIns(). drawArcButton->setChecked(true);
     SceneController::getIns().m_currentOperationEvent = OperationEvent::DrawArc;
 }
 
 void MainWindow::onDrawPointButtonClicked() {
     setDrawMode();
-    UiManager::getIns().UI()->drawPointButton->setChecked(true);
+    UiManager::getIns(). drawPointButton->setChecked(true);
     SceneController::getIns().m_currentOperationEvent = OperationEvent::DrawPoint;
 }
 
 void MainWindow::onDrawSpiralButtonClicked() {
     setDrawMode();
-    UiManager::getIns().UI()->drawSpiralButton->setChecked(true);
+    UiManager::getIns(). drawSpiralButton->setChecked(true);
     SceneController::getIns().m_currentOperationEvent = OperationEvent::DrawSpiral;
 }
 
 void MainWindow::onDrawRectButtonClicked() {
     setDrawMode();
-    UiManager::getIns().UI()->drawRectButton->setChecked(true);
+    UiManager::getIns(). drawRectButton->setChecked(true);
     SceneController::getIns().m_currentOperationEvent = OperationEvent::DrawRect;
 }
 
 void MainWindow::onDrawPolygonButtonClicked() {
     setDrawMode();
-    UiManager::getIns().UI()->drawPolygonButton->setChecked(true);
+    UiManager::getIns(). drawPolygonButton->setChecked(true);
     SceneController::getIns().m_currentOperationEvent = OperationEvent::DrawPolygon;
 }
 
 void MainWindow::onDrawEllipseButtonClicked() {
     setDrawMode();
-    UiManager::getIns().UI()->drawEllipseButton->setChecked(true);
+    UiManager::getIns(). drawEllipseButton->setChecked(true);
     SceneController::getIns().m_currentOperationEvent = OperationEvent::DrawEllipse;
 }
 
@@ -965,20 +706,20 @@ void MainWindow::onDrawEllipseButtonClicked() {
 ///
 void MainWindow::onDragSceneButtonClicked() {
     // 设置鼠标光标
-    UiManager::getIns().UI()->graphicsView->viewport()->setCursor(Qt::OpenHandCursor);
+    UiManager::getIns(). graphicsView->viewport()->setCursor(Qt::OpenHandCursor);
     // tool status
     SceneController::getIns().m_currentOperationEvent = OperationEvent::DragScene;
     DrawController::getIns().resetTmpItemStatus();
     // drag mode/所有物体设置不可动
-    UiManager::getIns().UI()->graphicsView->setDragMode(QGraphicsView::NoDrag);
-    auto allItems = Manager::getIns().getChildItems("0-0-0-0");
+    UiManager::getIns(). graphicsView->setDragMode(QGraphicsView::NoDrag);
+    auto allItems = ItemManager::getIns().getChildItems("0-0-0-0");
     for (auto item : allItems) {
-        Manager::getIns().setItemSelectable(item, false);
+        ItemManager::getIns().setItemSelectable(item, false);
     }
     //button check
     UiManager::getIns().setAllDrawButtonChecked(false);
     UiManager::getIns().setAllToolButtonChecked(false);
-    UiManager::getIns().UI()->dragSceneButton->setChecked(true);
+    UiManager::getIns(). dragSceneButton->setChecked(true);
 }
 
 ///
@@ -986,32 +727,32 @@ void MainWindow::onDragSceneButtonClicked() {
 ///
 void MainWindow::onEditButtonClicked() {
     // 设置鼠标光标
-    UiManager::getIns().UI()->graphicsView->viewport()->setCursor(Qt::ArrowCursor);
+    UiManager::getIns(). graphicsView->viewport()->setCursor(Qt::ArrowCursor);
     // tool status
     SceneController::getIns().m_currentOperationEvent = OperationEvent::EditProperty;
     DrawController::getIns().resetTmpItemStatus();
     // drag mode
-    UiManager::getIns().UI()->graphicsView->setDragMode(QGraphicsView::RubberBandDrag);
+    UiManager::getIns(). graphicsView->setDragMode(QGraphicsView::RubberBandDrag);
     // button check
     UiManager::getIns().setAllDrawButtonChecked(false);
     UiManager::getIns().setAllToolButtonChecked(false);
-    UiManager::getIns().UI()->editButton->setChecked(true);
+    UiManager::getIns(). editButton->setChecked(true);
     // 设置当前图层内物体可动;所有物体颜色为黑;等等默认行为(都在setCurrentLayer里)
     SceneController::getIns().setCurrentLayer(SceneController::getIns().getCurrentLayer());
 }
 
 void MainWindow::setEditMode() {
     // 设置鼠标光标
-    UiManager::getIns().UI()->graphicsView->viewport()->setCursor(Qt::ArrowCursor);
+    UiManager::getIns(). graphicsView->viewport()->setCursor(Qt::ArrowCursor);
     // tool status
     SceneController::getIns().m_currentOperationEvent = OperationEvent::EditProperty;
     DrawController::getIns().resetTmpItemStatus();
     // drag mode
-    UiManager::getIns().UI()->graphicsView->setDragMode(QGraphicsView::RubberBandDrag);
+    UiManager::getIns(). graphicsView->setDragMode(QGraphicsView::RubberBandDrag);
     // button check
     UiManager::getIns().setAllDrawButtonChecked(false);
     UiManager::getIns().setAllToolButtonChecked(false);
-    UiManager::getIns().UI()->editButton->setChecked(true);
+    UiManager::getIns(). editButton->setChecked(true);
 }
 
 void MainWindow::onCenterButtonClicked() {
@@ -1039,11 +780,14 @@ void MainWindow::onBreakCopiedItemButtonClicked() {
     EditController::getIns().onBreakCopiedItemTriggered();
 }
 
-void MainWindow::onBreakOffsetItemButtonClicked() {
+void MainWindow::onBreakContourFillItemButtonClicked() {
     setEditMode();
-    EditController::getIns().onBreakOffsetItemTriggered();
+    EditController::getIns().onBreakContourFillItemTriggered();
 }
-
+void MainWindow::onBreakHatchFillItemButtonClicked() {
+    setEditMode();
+    EditController::getIns().onBreakHatchFillItemTriggered();
+}
 void MainWindow::onCutButtonClicked() {
     setEditMode();
     EditController::getIns().onCutItemsTriggered();
@@ -1059,39 +803,48 @@ void MainWindow::onPasteButtonClicked() {
     EditController::getIns().onPasteItemsTriggered();
 }
 
+void MainWindow::onCombineButtonClicked()
+{
+    setEditMode();
+    EditController::getIns().onCombineItemsTriggered();
+}
+
+void MainWindow::onBreakButtonClicked()
+{
+    setEditMode();
+    EditController::getIns().onBreakItemsTriggered();
+}
+
 void MainWindow::onDigitalInButtonClicked() {
     setEditMode();
-    Manager::getIns().addItem("DigitalIn", "Signal");
+    ItemManager::getIns().addItem("DigitalIn", "Signal");
 }
 
 void MainWindow::onDigitalOutButtonClicked() {
     setEditMode();
-    Manager::getIns().addItem("DigitalOut", "Signal");
+    ItemManager::getIns().addItem("DigitalOut", "Signal");
 }
 
 void MainWindow::onDoPauseButtonClicked() {
     setEditMode();
-    Manager::getIns().addItem("DoPause", "Signal");
+    ItemManager::getIns().addItem("DoPause", "Signal");
 }
 
 void MainWindow::onDelayTimeButtonClicked() {
     setEditMode();
-    Manager::getIns().addItem("DelayTime", "Signal");
+    ItemManager::getIns().addItem("DelayTime", "Signal");
 }
 
 void MainWindow::onMotionButtonClicked() {
     setEditMode();
-    Manager::getIns().addItem("Motion", "Signal");
+    ItemManager::getIns().addItem("Motion", "Signal");
 }
 
 void MainWindow::onLoopButtonClicked() {
     setEditMode();
-    Manager::getIns().addItem("Loop", "Signal");
+    ItemManager::getIns().addItem("Loop", "Signal");
 }
 
-void MainWindow::onMarkButtonClicked() {
-    DEBUG_MSG(1);
-}
 
 void MainWindow::onAddLayerButtonClicked() {
     SceneController::getIns().addLayer();
@@ -1101,34 +854,9 @@ void MainWindow::onDeleteLayerButtonClicked() {
     SceneController::getIns().deleteCurrentLayer ();
 }
 
-#include <QMessageBox>
 void MainWindow::onCreateProjectButtonClicked() {
-    // QMessageBox::StandardButton reply = QMessageBox::question(
-    //                                         this,
-    //                                         tr("Save Current Project"),
-    //                                         tr("save current project before open new project?"),
-    //                                         QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel
-    //                                     );
-    // if (reply == QMessageBox::Yes) {
-    //     QString path = QFileDialog::getSaveFileName(
-    //                        this,
-    //                        tr("保存项目文件"),
-    //                        "../../tmp/Default.json",
-    //                        tr("项目文件 (*.json);;所有文件 (*)")
-    //                    );
-    //     if (path.isEmpty()) {
-    //         return;
-    //     }
-    //     if (!path.endsWith(".json", Qt::CaseInsensitive)) {
-    //         path += ".json";
-    //     }
-    //     ProjectManager::getIns().saveProject(path);
-    // } else if (reply == QMessageBox::Cancel) {
-    //     return; // 用户取消，不创建新项目
-    // }
     ProjectManager::getIns().createProject();
 }
-
 
 void MainWindow::onOpenProjectButtonClicked() {
     QString path = QFileDialog::getOpenFileName(this,
@@ -1144,24 +872,35 @@ void MainWindow::onOpenProjectButtonClicked() {
 void MainWindow::onSaveProjectButtonClicked() {
     QString timeStr = QDateTime::currentDateTime().toString("yyyyMMdd_HHmmss");
     QString fileName = QString("laserCAD_%1.json").arg(timeStr);
-    QString fullPath = QDir("../../tmp/").filePath(fileName);
-    //
+
+    QString projectDirPath = "projectFile";
+    QDir projectDir(projectDirPath);
+    if (!projectDir.exists()) {
+        if (!projectDir.mkpath(".")) {
+            qWarning() << "Cannot create project directory:" << projectDirPath;
+        }
+    }
+
+    QString defaultFullPath = projectDir.filePath(fileName);
+
     QString path = QFileDialog::getSaveFileName(
-                       this,
-                       tr("Save Project File"),
-                       fullPath,
-                       tr("File Type (*.json);; (*)"));
+        this,
+        tr("Save Project File"),
+        defaultFullPath,
+        tr("Project Files (*.json);;All Files (*)"));
+
     if (!path.isEmpty()) {
-        if (!path.endsWith(".json")) {
+        if (!path.endsWith(".json", Qt::CaseInsensitive)) {
             path += ".json";
         }
         ProjectManager::getIns().saveProject(path);
     }
 }
 
+
 void MainWindow::onTreeViewModelShowContextMenu(const QPoint &pos) {
     // 获取鼠标点击的位置
-    QModelIndex index = UiManager::getIns().UI()->treeView->indexAt(pos);
+    QModelIndex index = UiManager::getIns(). treeView->indexAt(pos);
     if (!index.isValid()) {
         return;
     }
@@ -1182,13 +921,13 @@ void MainWindow::onTreeViewModelShowContextMenu(const QPoint &pos) {
         EditController::getIns().onTreeViewModelSelectAllItemsInGroup ();
     });
     onTreeViewModelUpdateActions();
-    contextMenu.exec(UiManager::getIns().UI()->treeView->viewport()->mapToGlobal(pos));
+    contextMenu.exec(UiManager::getIns(). treeView->viewport()->mapToGlobal(pos));
 }
 
 void MainWindow::onTreeViewModelUpdateActions() {
-    TreeModel *model = qobject_cast < TreeModel * > (UiManager::getIns().UI()->treeView->model());
+    TreeModel *model = qobject_cast < TreeModel * > (UiManager::getIns(). treeView->model());
     const auto nodeIndexList
-        = UiManager::getIns().UI()->treeView->selectionModel()->selectedIndexes();
+        = UiManager::getIns(). treeView->selectionModel()->selectedIndexes();
     if (nodeIndexList.empty()) { // layer已经被限制无法选中, 所以右键直接是空选,也就是转到这里 不是下面
         this->addGroupAction->setEnabled(false);
         this->deleteGroupAction->setEnabled(false);

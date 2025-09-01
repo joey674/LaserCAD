@@ -1,10 +1,13 @@
 #ifndef SCENEMANAGER_H
 #define SCENEMANAGER_H
 
-#include <QGraphicsScene>
 #include <QGraphicsItem>
-#include <utility>
+#include <QGraphicsScene>
+#include <QTimer>
 #include "protocol.h"
+#include <utility>
+
+const int SCALE_FACTOR = 6;
 
 class SceneController {
     friend class ProjectManager;
@@ -57,6 +60,8 @@ public:
     /// \brief dragScene 拖动scene事件 供
     /// \param pointCoordView
     void dragScene(QPointF pointCoordView,  MouseEvent event);
+    void setSceneToCenter();
+
 private:
     static SceneController ins;
     SceneController() {};
@@ -69,7 +74,6 @@ public:
 
 const QList < QColor > kLayerColors = {
     QColor("#000000"),   // 黑
-    QColor("#FF0000"),  // 红
     QColor("#00FF00"),  // 绿
     QColor("#0000FF"),  // 蓝
     QColor("#FFFF00"),  // 黄
